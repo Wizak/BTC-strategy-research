@@ -1,0 +1,14 @@
+Ageing of constants: RMSE (log10) of forecasts made from 2018, by age of the parameters
+horizon, days                90    180    365    730
+fresh                     0.150  0.183  0.173  0.152
+fitted 1 year(s) ago      0.166  0.188  0.175  0.150
+fitted 2 year(s) ago      0.172  0.196  0.191  0.200
+fitted 4 year(s) ago      0.189  0.243  0.296  0.324
+
+Holdout: constants and anchor of 2026-05-22 (close 75568) -> 2026-12-08, 200 days ahead, actual close 46348
+   v2 (final)                 forecast   59221   off by x1.28 (+0.106 log10)
+   no change                  forecast   75568   off by x1.63 (+0.212 log10)
+   supply line                forecast   75839   off by x1.64 (+0.214 log10)
+   supply line + reversion    forecast   80031   off by x1.73 (+0.237 log10)
+   power law + reversion      forecast  111218   off by x2.40 (+0.380 log10)
+   power-law line             forecast  156786   off by x3.38 (+0.529 log10)
