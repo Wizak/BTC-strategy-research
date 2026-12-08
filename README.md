@@ -1,4 +1,4 @@
-Not Aactual nowdays!
+Not Aactual nowdays (DEPRECATED)!
 
 # BTC Strategy Lab
 
