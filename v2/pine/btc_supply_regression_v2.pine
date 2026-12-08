@@ -1,0 +1,630 @@
+//@version=5
+// BTC supply regression v2
+// Trend: log10(real price) = a + b * smoothed circulating supply; nominal = real * CPI * scarcity.
+// Forecast: anchored reversion to the trend and to a power law, plus the average halving-cycle profile.
+// All constants (a, b, sigma, power law, cycle profile, fan quantiles) were refitted on daily closes up to 2026-12-08.
+// Research, backtests and the Python reference implementation: https://github.com/Wizak/BTC-strategy-research (v2/)
+indicator("BTC supply regression v2", "BTC SupplyReg v2", overlay=true, max_polylines_count=40, max_labels_count=50, max_lines_count=500, max_boxes_count=500)
+
+// ---------- Inputs ----------
+gM = "Model: log10(real price) = a + b * Supply, plus inflation and scarcity"
+a = input.float(-1.72225, "a", step=0.01, group=gM)
+b = input.float(0.32778, "b (per 1M BTC)", step=0.001, group=gM)
+sd = input.float(0.3162, "Sigma (log10)", step=0.005, minval=0.01, group=gM)
+prInfl = input.float(2.7, "Future USD inflation, % per year", minval=0, maxval=15, step=0.1, group=gM)
+prLost = input.float(1.5, "Coins leaving the float for good (lost + never sold), % per year", minval=0, maxval=10, step=0.1, group=gM)
+smoothDays = input.int(730, "Supply smoothing, half-width of the window, days (0 = off)", minval=0, maxval=1460, step=30, group=gM)
+
+gL = "Levels (sigma multiples)"
+on1 = input.bool(true, "Level 1", inline="l1", group=gL)
+k1 = input.float(0.382, "", minval=0.05, step=0.001, inline="l1", group=gL)
+on2 = input.bool(true, "Level 2", inline="l2", group=gL)
+k2 = input.float(0.618, "", minval=0.05, step=0.001, inline="l2", group=gL)
+on3 = input.bool(true, "Level 3", inline="l3", group=gL)
+k3 = input.float(1.0, "", minval=0.05, step=0.001, inline="l3", group=gL)
+on4 = input.bool(true, "Level 4", inline="l4", group=gL)
+k4 = input.float(1.618, "", minval=0.05, step=0.001, inline="l4", group=gL)
+on5 = input.bool(true, "Level 5", inline="l5", group=gL)
+k5 = input.float(2.618, "", minval=0.05, step=0.001, inline="l5", group=gL)
+on6 = input.bool(true, "Level 6", inline="l6", group=gL)
+k6 = input.float(0.236, "", minval=0.05, step=0.001, inline="l6", group=gL)
+on7 = input.bool(true, "Level 7", inline="l7", group=gL)
+k7 = input.float(0.5, "", minval=0.05, step=0.001, inline="l7", group=gL)
+on8 = input.bool(true, "Level 8", inline="l8", group=gL)
+k8 = input.float(0.786, "", minval=0.05, step=0.001, inline="l8", group=gL)
+
+gV = "Style"
+showMid = input.bool(true, "Centre line", group=gV)
+colMid = input.color(color.orange, "Centre", inline="c", group=gV)
+colUp = input.color(#f23645, "Upper", inline="c", group=gV)
+colDn = input.color(#089981, "Lower", inline="c", group=gV)
+lineW = input.int(1, "Line width", minval=1, maxval=4, group=gV)
+showFill = input.bool(true, "Fill", inline="f", group=gV)
+fillT = input.int(92, "transparency", minval=50, maxval=99, inline="f", group=gV)
+showLbl = input.bool(true, "Level labels", group=gV)
+
+gF = "Projection"
+showFc = input.bool(true, "Extend level lines into the future", group=gF)
+endYear = input.int(2060, "Until year (supply plateau)", minval=2030, maxval=2140, group=gF)
+showHv = input.bool(true, "Halving lines", group=gF)
+
+gP = "Price forecast until the next halving"
+showPr = input.bool(true, "Show", inline="pr", group=gP)
+colPr = input.color(color.aqua, "", inline="pr", group=gP)
+prStep = input.int(1, "Point step, days", minval=1, maxval=30, group=gP)
+prHL = input.int(290, "Half-life of reversion to the line, days", minval=30, maxval=2000, group=gP)
+prW = input.float(0.5, "Weight of the past-cycle profile (0-1)", minval=0, maxval=1, step=0.1, group=gP)
+prAmp = input.float(0.7, "Cycle amplitude multiplier per cycle", minval=0.1, maxval=1, step=0.05, group=gP)
+prPL = input.float(0.3, "Weight of the power law in the forecast (0-1)", minval=0, maxval=1, step=0.1, group=gP)
+prScen = input.string("A", "Scenario for the candles", options=["A", "B", "Weighted"], group=gP)
+prWB = input.float(0.45, "Probability of scenario B (one more leg down)", minval=0, maxval=1, step=0.05, group=gP)
+prLB = input.float(32000, "Scenario B: bottom price", minval=1, group=gP)
+prDB = input.int(91, "Scenario B: days from start to the bottom", minval=7, maxval=1000, group=gP)
+colPrB = input.color(#e040fb, "Scenario B colour", group=gP)
+showPrMean = input.bool(true, "Mean path (dotted)", group=gP)
+showPrBand = input.bool(true, "Probability fan (50% and 90%)", group=gP)
+showPrC = input.bool(true, "Scenario candles (on 1W and 1M)", group=gP)
+prNM = input.int(185, "Max candles ahead on 1M (no more than monthly bars in history)", minval=12, maxval=480, group=gP)
+prNW = input.int(490, "Max candles ahead on 1W (TradingView limit is 500)", minval=12, maxval=500, group=gP)
+colCU = input.color(#089981, "Candles: up", inline="cc", group=gP)
+colCD = input.color(#f23645, "down", inline="cc", group=gP)
+prT0in = input.time(timestamp("14 Dec 2026 00:00 +0000"), "Forecast start (point: date and price)", inline="st", group=gP)
+prP0 = input.price(46800, "", inline="st", group=gP)
+prTEin = input.time(timestamp("12 Apr 2028 00:00 +0000"), "Forecast end", group=gP)
+showPrMark = input.bool(true, "Mark forecast start and end", group=gP)
+prVol = input.float(1.9, "Daily volatility, %", minval=0.1, maxval=10, step=0.1, group=gP)
+prVolDec = input.float(6.0, "Volatility decay, % per year", minval=0, maxval=20, step=0.5, group=gP)
+prPull = input.int(400, "Pull towards the mean path, days", minval=10, maxval=2000, group=gP)
+prKap = input.float(0.12, "Candle momentum (0 = off)", minval=0, maxval=0.5, step=0.02, group=gP)
+prSeed = input.int(7, "Scenario seed", minval=1, maxval=99999, group=gP)
+prVolVar = input.float(0.4, "Volatility clustering (0 = constant)", minval=0, maxval=1, step=0.1, group=gP)
+prMinBody = input.float(0.5, "Min candle body, %", minval=0, maxval=5, step=0.1, group=gP)
+
+gI = "Info"
+showTbl = input.bool(true, "Table", inline="t", group=gI)
+tblPos = input.string("Top right", "", options=["Top right", "Bottom right", "Top left", "Bottom left"], inline="t", group=gI)
+
+// ---------- Supply as a function of time ----------
+// anchors: date -> supply, M BTC (halvings; after 2026 estimated at 144 blocks/day)
+var int[] T = array.from(
+     timestamp("UTC", 2009, 1, 3, 0, 0), timestamp("UTC", 2010, 7, 18, 0, 0),
+     timestamp("UTC", 2012, 11, 28, 0, 0), timestamp("UTC", 2016, 7, 9, 0, 0),
+     timestamp("UTC", 2020, 5, 11, 0, 0), timestamp("UTC", 2024, 4, 20, 0, 0),
+     timestamp("UTC", 2028, 4, 12, 0, 0), timestamp("UTC", 2032, 4, 9, 0, 0),
+     timestamp("UTC", 2036, 4, 7, 0, 0), timestamp("UTC", 2040, 4, 5, 0, 0),
+     timestamp("UTC", 2044, 4, 2, 0, 0), timestamp("UTC", 2048, 3, 31, 0, 0))
+var float[] S = array.from(0.0, 3.4478, 10.5, 15.75, 18.375, 19.6875,
+     20.34375, 20.671875, 20.8359375, 20.91796875, 20.958984375, 20.9794921875)
+
+supplyRaw(int t) =>
+    int n = array.size(T)
+    float s = t < array.get(T, 0) ? 0.0 : array.get(S, n - 1)
+    for i = 0 to n - 2
+        if t >= array.get(T, i) and t < array.get(T, i + 1)
+            s := array.get(S, i) + (array.get(S, i + 1) - array.get(S, i)) * (t - array.get(T, i)) / (array.get(T, i + 1) - array.get(T, i))
+    if t >= array.get(T, n - 1)
+        float e = (t - array.get(T, n - 1)) / 126000000000.0
+        float rem = (21.0 - array.get(S, n - 1)) * math.pow(0.5, math.floor(e))
+        s := 21.0 - rem + rem * 0.5 * (e - math.floor(e))
+    s
+
+// centred window average: removes the kinks at halvings, no lag
+supply(int t) =>
+    float r = 0.0
+    if smoothDays <= 0
+        r := supplyRaw(t)
+    else
+        // triangular kernel +-smoothDays
+        float w = smoothDays * 86400000.0
+        int n = 17
+        float ws = 0.0
+        for i = 0 to n - 1
+            float u = i / (n - 1.0) * 2 - 1
+            float wt = 1 - math.abs(u) + 0.0001
+            r += wt * supplyRaw(t + int(w * u))
+            ws += wt
+        r /= ws
+    r
+
+// n-th halving after time t
+nextHalving(int t, int n) =>
+    int r = array.get(T, array.size(T) - 1)
+    int c = 0
+    for i = 2 to array.size(T) - 1
+        if array.get(T, i) > t
+            c += 1
+            if c == n
+                r := array.get(T, i)
+                break
+    r
+
+// US CPI (January of each year, 2010-2026), base = October 2026 (337.5)
+var float[] CPIY = array.from(216.7, 220.2, 226.7, 230.3, 233.9, 233.7, 236.9, 242.8, 247.9, 251.7, 258.0, 261.6, 281.1, 299.2, 308.4, 317.7, 325.3)
+cpiLog(int t) =>
+    float yrs = (t - timestamp("UTC", 2010, 1, 1, 0, 0)) / 31557600000.0
+    float r = 0.0
+    if yrs >= 16.75
+        r := math.log10(1 + prInfl / 100.0) * (yrs - 16.75)
+    else if yrs >= 16.0
+        r := math.log10((325.3 + (337.511 - 325.3) * (yrs - 16.0) / 0.75) / 337.511)
+    else
+        float x = math.max(0.0, yrs)
+        int i = math.min(15, int(math.floor(x)))
+        r := math.log10((array.get(CPIY, i) + (array.get(CPIY, i + 1) - array.get(CPIY, i)) * (x - i)) / 337.511)
+    r
+
+// scarcity: every year a share of coins leaves the float for good; counted from October 2026 onwards
+// (in history this effect is already absorbed by the fitted a and b)
+scarLog(int t) =>
+    float yrs = (t - timestamp("UTC", 2026, 10, 1, 0, 0)) / 31557600000.0
+    yrs > 0 ? -math.log10(1 - prLost / 100.0) * yrs : 0.0
+
+// log10(price in October 2026 dollars) = a + b * Supply; nominal price = real * inflation * scarcity
+model(int t) => math.pow(10, a + b * supply(t) + cpiLog(t) + scarLog(t))
+lvl(float k) => math.pow(10, k * sd)
+
+// mean deviation of price from the model (in sigma) by phase of the halving-to-halving cycle,
+// averaged over the 2012-16, 2016-20 and 2020-24 cycles; 147 points, phase 0..1
+var float[] PROF = array.from(-0.95,-0.90,-0.93,-1.00,-1.07,-1.08,-1.01,-0.97,-0.85,-0.78,-0.72,-0.62,-0.59,-0.39,-0.16,-0.30,-0.20,-0.15,-0.06,-0.08,-0.00,
+     -0.06,-0.11,-0.05,0.04,0.14,0.02,-0.03,0.16,0.26,0.25,0.43,0.44,0.52,0.56,0.59,0.69,0.70,0.63,0.75,1.12,1.29,
+     1.29,1.07,1.10,1.12,1.17,1.20,1.35,1.28,1.26,1.21,1.39,1.44,1.52,1.54,1.50,1.41,1.15,1.13,0.99,1.20,1.10,
+     1.00,0.91,0.95,0.78,0.86,0.83,0.84,0.78,0.64,0.59,0.42,0.25,0.12,0.24,0.18,0.01,-0.01,-0.09,-0.02,-0.03,-0.16,
+     -0.17,-0.34,-0.60,-0.47,-0.52,-0.54,-0.70,-0.71,-0.72,-0.88,-0.90,-0.87,-1.00,-1.03,-1.07,-1.00,-0.93,-0.93,-0.99,-0.92,-0.89,
+     -0.83,-0.70,-0.73,-0.61,-0.66,-0.69,-0.75,-0.68,-0.61,-0.62,-0.68,-0.69,-0.58,-0.57,-0.54,-0.59,-0.64,-0.69,-0.69,-0.70,-0.76,
+     -0.66,-0.76,-0.75,-0.78,-0.77,-0.76,-0.74,-0.69,-0.66,-0.69,-0.67,-0.68,-0.67,-0.66,-0.89,-0.71,-0.56,-0.54,-0.50,-0.42,-0.42)
+
+prof(float ph) =>
+    int n = array.size(PROF)
+    float x = math.max(0.0, math.min(1.0, ph)) * (n - 1)
+    int i = math.min(n - 2, int(math.floor(x)))
+    array.get(PROF, i) + (array.get(PROF, i + 1) - array.get(PROF, i)) * (x - i)
+
+prevHalving(int t) =>
+    int r = array.get(T, 2)
+    for i = 2 to array.size(T) - 1
+        if array.get(T, i) <= t
+            r := array.get(T, i)
+    r
+
+// deterministic noise: time step q always gives the same number (no repainting)
+mix(int v) =>
+    int p = 2147483647
+    int a = v % p
+    a := (a * a + 12345) % p
+    a := ((a * a) % p * 48271 + 11) % p
+    a := (a * a + 1013904223) % p
+    a := ((a * a) % p * 69621 + 7) % p
+    a
+
+gauss(int q) =>
+    int a1 = mix(q * 73856093 + prSeed * 83492791 + 12345)
+    int a2 = mix(q * 19349663 + prSeed * 2654435 + 777)
+    float u1 = math.max(0.000000001, a1 / 2147483647.0)
+    float u2 = a2 / 2147483647.0
+    math.sqrt(-2 * math.log(u1)) * math.cos(6.283185307 * u2)
+
+unif(int q, int k) => math.max(0.000000001, mix(q * 15485863 + k * 32452843 + prSeed * 49979687 + 99) / 2147483647.0)
+
+// time of the bar n bars ahead (weeks or calendar months)
+fwdTime(int t, int n) =>
+    int r = t + n * 604800000
+    if timeframe.ismonthly
+        int am = year(t, "UTC") * 12 + month(t, "UTC") - 1 + n
+        r := timestamp("UTC", int(math.floor(am / 12.0)), am % 12 + 1, 1, 0, 0)
+    r
+
+// power law: log10(P) = c + d * log10(days since 2009-01-03), fitted on data up to 2026-12-08
+plLine(int t) => -16.30121 + 5.62616 * math.log10((t - array.get(T, 0)) / 86400000.0)
+
+// ---------- Forecast range ----------
+// an untouched slider means auto: start = current week or month, end = next halving
+// (the current time is known on every bar, the current price is not, so the start price is set by the point)
+int nowWk = int(math.floor((timenow - 345600000) / 604800000.0))
+int curW = 345600000 + nowWk * 604800000
+int curM = timestamp("UTC", year(timenow, "UTC"), month(timenow, "UTC"), 1, 0, 0)
+int curBar = timeframe.ismonthly ? curM : curW
+// the start is never earlier than the current week (1W) or month (1M)
+var int prT0 = prT0in == timestamp("14 Dec 2026 00:00 +0000") ? curBar : math.max(curBar, prT0in)
+var int prTE = prTEin == timestamp("12 Apr 2028 00:00 +0000") ? nextHalving(prT0, 1) : prTEin
+int prTB = prT0 + prDB * 86400000
+
+phaseOf(int t) =>
+    int hp = prevHalving(t)
+    int hn = nextHalving(t, 1)
+    (t - hp) / (math.max(1, hn - hp) * 1.0)
+
+// ---------- Lines over history ----------
+m = model(time)
+pC = plot(m, "Base", display=display.none, editable=false)
+plot(showMid ? m : na, "Model", colMid, lineW + 1)
+
+cU = color.new(#f23645, 30) // constants: each level line then takes one of the 64 plot slots instead of two; change colours on the Style tab
+cD = color.new(#089981, 30)
+fU = showFill ? color.new(colUp, fillT) : na
+fD = showFill ? color.new(colDn, fillT) : na
+
+pU1 = plot(on1 ? m * lvl(k1) : na, "+Level 1", cU, lineW)
+pD1 = plot(on1 ? m / lvl(k1) : na, "-Level 1", cD, lineW)
+pU2 = plot(on2 ? m * lvl(k2) : na, "+Level 2", cU, lineW)
+pD2 = plot(on2 ? m / lvl(k2) : na, "-Level 2", cD, lineW)
+pU3 = plot(on3 ? m * lvl(k3) : na, "+Level 3", cU, lineW)
+pD3 = plot(on3 ? m / lvl(k3) : na, "-Level 3", cD, lineW)
+pU4 = plot(on4 ? m * lvl(k4) : na, "+Level 4", cU, lineW)
+pD4 = plot(on4 ? m / lvl(k4) : na, "-Level 4", cD, lineW)
+pU5 = plot(on5 ? m * lvl(k5) : na, "+Level 5", cU, lineW)
+pD5 = plot(on5 ? m / lvl(k5) : na, "-Level 5", cD, lineW)
+pU6 = plot(on6 ? m * lvl(k6) : na, "+Level 6", cU, lineW)
+pD6 = plot(on6 ? m / lvl(k6) : na, "-Level 6", cD, lineW)
+pU7 = plot(on7 ? m * lvl(k7) : na, "+Level 7", cU, lineW)
+pD7 = plot(on7 ? m / lvl(k7) : na, "-Level 7", cD, lineW)
+pU8 = plot(on8 ? m * lvl(k8) : na, "+Level 8", cU, lineW)
+pD8 = plot(on8 ? m / lvl(k8) : na, "-Level 8", cD, lineW)
+
+fill(pC, pU1, fU)
+fill(pC, pD1, fD)
+fill(pC, pU2, fU)
+fill(pC, pD2, fD)
+fill(pC, pU3, fU)
+fill(pC, pD3, fD)
+fill(pC, pU4, fU)
+fill(pC, pD4, fD)
+fill(pC, pU5, fU)
+fill(pC, pD5, fD)
+fill(pC, pU6, fU)
+fill(pC, pD6, fD)
+fill(pC, pU7, fU)
+fill(pC, pD7, fD)
+fill(pC, pU8, fU)
+fill(pC, pD8, fD)
+
+// deviation of price from the model in sigmas
+z = (math.log10(close) - math.log10(m)) / sd
+plot(z, "Z (sigma)", display=display.data_window)
+
+// ---------- Projection, labels, table ----------
+var polyline[] pls = array.new<polyline>()
+var label[] lbs = array.new<label>()
+var line[] hls = array.new<line>()
+var polyline[] prl = array.new<polyline>()
+var box[] cbx = array.new<box>()
+var line[] cln = array.new<line>()
+
+if barstate.islast
+    while array.size(pls) > 0
+        polyline.delete(array.pop(pls))
+    while array.size(lbs) > 0
+        label.delete(array.pop(lbs))
+    while array.size(hls) > 0
+        line.delete(array.pop(hls))
+
+    float[] ks = array.new<float>()
+    if showMid
+        array.push(ks, 0.0)
+    if on1
+        array.push(ks, k1)
+        array.push(ks, -k1)
+    if on2
+        array.push(ks, k2)
+        array.push(ks, -k2)
+    if on3
+        array.push(ks, k3)
+        array.push(ks, -k3)
+    if on4
+        array.push(ks, k4)
+        array.push(ks, -k4)
+    if on5
+        array.push(ks, k5)
+        array.push(ks, -k5)
+    if on6
+        array.push(ks, k6)
+        array.push(ks, -k6)
+    if on7
+        array.push(ks, k7)
+        array.push(ks, -k7)
+    if on8
+        array.push(ks, k8)
+        array.push(ks, -k8)
+
+    int nk = array.size(ks)
+    if nk > 0
+        int[] ts = array.new<int>()
+        float[] base = array.new<float>()
+        if showFc
+            int tEnd = timestamp("UTC", endYear, 1, 1, 0, 0)
+            float days = (tEnd - time) / 86400000.0
+            // on 1W/1M points are placed exactly on future bars so the lines are not stepped
+            bool tfL = (timeframe.isweekly or timeframe.ismonthly) and timeframe.multiplier == 1
+            float barD = timeframe.ismonthly ? 30.4375 : 7.0
+            int kB = math.max(1, int(math.ceil(days / barD / 1000.0)))
+            int stepD = math.max(1, int(math.ceil(days / 1000.0)))
+            int nP = tfL ? math.max(1, int(math.ceil(days / barD / kB))) : math.max(1, int(math.ceil(days / stepD)))
+            for j = 0 to nP
+                int t = tfL ? fwdTime(time, j * kB) : (j == nP ? tEnd : time + j * stepD * 86400000)
+                array.push(ts, t)
+                array.push(base, model(t))
+        for i = 0 to nk - 1
+            float k = array.get(ks, i)
+            float mult = lvl(k)
+            color col = k == 0 ? colMid : k > 0 ? colUp : colDn
+            if showFc
+                pts = array.new<chart.point>()
+                for j = 0 to array.size(ts) - 1
+                    array.push(pts, chart.point.from_time(array.get(ts, j), array.get(base, j) * mult))
+                array.push(pls, polyline.new(pts, xloc=xloc.bar_time, line_color=color.new(col, k == 0 ? 0 : 35), line_style=line.style_dashed, line_width=k == 0 ? lineW + 1 : lineW))
+            if showLbl
+                string txt = k == 0 ? "model" : (k > 0 ? "+" : "-") + str.tostring(math.abs(k)) + "σ"
+                array.push(lbs, label.new(bar_index + 2, m * mult, txt, style=label.style_label_left, color=color.new(col, 100), textcolor=col, size=size.small))
+
+tPos = switch tblPos
+    "Bottom right" => position.bottom_right
+    "Top left" => position.top_left
+    "Bottom left" => position.bottom_left
+    => position.top_right
+var table tb = table.new(tPos, 2, 5, bgcolor=color.new(color.black, 50), border_width=0)
+if barstate.islast and showTbl
+    table.cell(tb, 0, 0, "Model", text_color=color.gray, text_size=size.small, text_halign=text.align_left)
+    table.cell(tb, 1, 0, str.tostring(m, "#,##0"), text_color=colMid, text_size=size.small, text_halign=text.align_right)
+    table.cell(tb, 0, 1, "Deviation", text_color=color.gray, text_size=size.small, text_halign=text.align_left)
+    table.cell(tb, 1, 1, (z > 0 ? "+" : "") + str.tostring(z, "0.00") + " σ", text_color=z > 0 ? colUp : colDn, text_size=size.small, text_halign=text.align_right)
+    table.cell(tb, 0, 2, "Model in 10 years", text_color=color.gray, text_size=size.small, text_halign=text.align_left)
+    table.cell(tb, 1, 2, str.tostring(model(timenow + 315576000000), "#,##0"), text_color=color.white, text_size=size.small, text_halign=text.align_right)
+    table.cell(tb, 0, 3, "Forecast", text_color=color.gray, text_size=size.small, text_halign=text.align_left)
+    table.cell(tb, 1, 3, str.format_time(prT0, "dd.MM.yy", "UTC") + " - " + str.format_time(prTE, "dd.MM.yy", "UTC") + " / " + str.tostring(prP0, "#,##0"), text_color=color.white, text_size=size.small, text_halign=text.align_right)
+    float drift = close / prP0 - 1
+    bool stale = math.abs(drift) > 0.05 and math.abs(prT0 - timenow) < 14 * 86400000
+    table.cell(tb, 0, 4, stale ? "Start price is stale" : "", text_color=color.orange, text_size=size.small, text_halign=text.align_left)
+    table.cell(tb, 1, 4, stale ? (drift > 0 ? "+" : "") + str.tostring(drift * 100, "0.0") + "%" : "", text_color=color.orange, text_size=size.small, text_halign=text.align_right)
+
+// ---------- Forecast candles (1W and 1M): native columns shifted into the future ----------
+// cycle profile stitched at the halving (start of the next cycle = end of the previous one)
+profP(float ph) =>
+    ph < 0.1 ? prof(1.0) + (prof(0.1) - prof(1.0)) * ph / 0.1 : prof(ph)
+
+bool tfOk = (timeframe.isweekly or timeframe.ismonthly) and timeframe.multiplier == 1
+int fN = timeframe.ismonthly ? prNM : prNW
+var float z0f = (math.log10(prP0) - math.log10(model(prT0))) / sd
+var float c0f = profP(phaseOf(prT0))
+var float zpl0f = math.log10(prP0) - plLine(prT0)
+float volL = math.log10(1 + prVol / 100.0)
+
+// number of halvings between two moments
+halvBetween(int ta, int tb) =>
+    int n = 0
+    for i = 2 to array.size(T) - 1
+        if array.get(T, i) > ta and array.get(T, i) <= tb
+            n += 1
+    n
+
+// Mean path from an anchor (tA, price): the anchor deviation decays, the cycle shape stays
+// (with an amplitude that shrinks from cycle to cycle), so the long-horizon forecast does not collapse into a straight line
+meanAnch(int t, float lmT, int tA, float zA, float cA, float zplA) =>
+    float dec = math.pow(0.5, (t - tA) / 86400000.0 / prHL)
+    float cycEl = math.max(0.0, halvBetween(tA, t) + phaseOf(t) - phaseOf(tA))
+    float cy = prW * math.pow(prAmp, cycEl) * profP(phaseOf(t))
+    float cy0 = prW * cA
+    (1 - prPL) * (lmT + (zA - cy0) * dec * sd) + prPL * (plLine(t) + (zplA - cy0 * sd) * dec) + cy * sd
+
+// scenario B: one more leg down to prLB on prTB, then the same reversion from the bottom
+var float zBf = (math.log10(prLB) - math.log10(model(prTB))) / sd
+var float cBf = profP(phaseOf(prTB))
+var float zplBf = math.log10(prLB) - plLine(prTB)
+meanB(int t, float lmT) =>
+    float down = math.log10(prP0) + (math.log10(prLB) - math.log10(prP0)) * (t - prT0) / (math.max(1, prTB - prT0) * 1.0)
+    float up = meanAnch(t, lmT, prTB, zBf, cBf, zplBf)
+    t < prTB ? down : up
+
+scMean(int t, float lmT) =>
+    float la = meanAnch(t, lmT, prT0, z0f, c0f, zpl0f)
+    float lb = meanB(t, lmT)
+    prScen == "A" ? la : prScen == "B" ? lb : (1 - prWB) * la + prWB * lb
+
+// one simulation step (6 hours). Noise is tied to the date, so the path is the same on 1W and 1M
+stepSim(float sx_, float vv_, int wk_, float mu_, float g_, int t, float lmT) =>
+    int wk = int(math.floor(t / 604800000.0))
+    float v2 = wk != wk_ ? 0.7 * vv_ + 0.714 * gauss(wk * 7919 + 1000003) : vv_
+    // volatility declines over the years (BTC history: roughly -5..6% per year)
+    float sg = volL * 0.5 * math.exp(prVolVar * v2 - prVolVar * prVolVar / 2) * math.pow(1 - prVolDec / 100.0, math.max(0.0, (t - prT0) / 31557600000.0))
+    int q = int(math.floor(t / 21600000.0))
+    float g = gauss(q)
+    // rare sharp moves (panic / FOMO): 1.5% of steps are three times larger
+    float jmp = unif(q, 3) < 0.015 ? 3.0 : 1.0
+    // volatility is higher after a drop than after a rise
+    float asym = g_ < -1.0 ? 1.25 : g_ < 0 ? 1.08 : 1.0
+    // momentum: slow trend component (half-life ~45 days)
+    float mu2 = mu_ * (1 - 0.25 / 45.0) + prKap * sg * math.sqrt(0.5 / 45.0) * gauss(q + 500000007)
+    float x2 = sx_ * (1 - 0.25 / prPull) + sg * asym * g * jmp + mu2 * 0.5
+    [x2, v2, wk, scMean(t, lmT) + x2, sg, q, mu2, g]
+
+int tsF = fwdTime(time, fN)
+int teF = fwdTime(time, fN + 1)
+bool act = tfOk and showPr and showPrC and tsF >= prT0 and tsF < prTE
+var float sx = 0.0
+var float slp = na
+var float vv = 0.0
+var float smu = 0.0
+var float sgp = 0.0
+var int lastWk = 0
+float cO = na
+float cH = na
+float cL = na
+float cC = na
+if act
+    if na(slp)
+        slp := math.log10(prP0)
+        int nPre = int(math.floor((tsF - prT0) / 21600000.0))
+        if nPre > 0
+            for i = 1 to nPre
+                int t = prT0 + i * 21600000
+                [x2, v2, wk2, lp2, sg2, q2, mu2, g2] = stepSim(sx, vv, lastWk, smu, sgp, t, math.log10(model(t)))
+                sx := x2
+                vv := v2
+                lastWk := wk2
+                slp := lp2
+                smu := mu2
+                sgp := g2
+    float lm0 = math.log10(model(tsF))
+    float lm1 = math.log10(model(teF))
+    int nS = math.max(1, int(math.round((teF - tsF) / 21600000.0)))
+    cO := slp
+    cH := slp
+    cL := slp
+    for i = 1 to nS
+        int t = tsF + i * 21600000
+        float prevLp = slp
+        [x2, v2, wk2, lp2, sg2, q2, mu2, g2] = stepSim(sx, vv, lastWk, smu, sgp, t, lm0 + (lm1 - lm0) * i / (nS * 1.0))
+        sx := x2
+        vv := v2
+        lastWk := wk2
+        slp := lp2
+        smu := mu2
+        sgp := g2
+        float dd = (lp2 - prevLp) * (lp2 - prevLp)
+        cH := math.max(cH, (prevLp + lp2 + math.sqrt(dd - 2 * sg2 * sg2 * math.log(unif(q2, 1)))) / 2)
+        cL := math.min(cL, (prevLp + lp2 - math.sqrt(dd - 2 * sg2 * sg2 * math.log(unif(q2, 2)))) / 2)
+    float minB = math.log10(1 + prMinBody / 100.0)
+    if math.abs(slp - cO) < minB
+        float dlt = (slp >= cO ? minB : -minB) - (slp - cO)
+        sx += dlt
+        slp += dlt
+        cH := math.max(cH, slp)
+        cL := math.min(cL, slp)
+    cC := slp
+
+bool vis = act and tsF > last_bar_time
+float vO = math.pow(10, cO)
+float vH = math.pow(10, cH)
+float vL = math.pow(10, cL)
+float vC = math.pow(10, cC)
+float bTop = math.max(vO, vC)
+float bBot = math.min(vO, vC)
+color cCol = vC >= vO ? colCU : colCD
+color bgc = chart.bg_color
+
+// A column is drawn from a base level. Three bases near the start price: each candle uses the nearest one,
+// so the background-coloured mask covers only the short gap between base and body and the grid stays visible
+float B1 = prP0 * 0.75
+float B2 = prP0
+float B3 = prP0 * 1.33
+float bMid = math.sqrt(bTop * bBot)
+float dB1 = math.abs(math.log(bMid / B1))
+float dB2 = math.abs(math.log(bMid / B2))
+float dB3 = math.abs(math.log(bMid / B3))
+int sel = dB1 <= dB2 and dB1 <= dB3 ? 1 : dB2 <= dB3 ? 2 : 3
+
+cnd(float B, bool on) =>
+    bool up = B >= bTop
+    bool st = B > bBot and B < bTop
+    float w1 = on ? (up ? vL : vH) : na
+    float p1 = on ? (up ? bBot : bTop) : na
+    float p2 = on ? (up ? bTop : bBot) : na
+    color c2 = st ? cCol : bgc
+    float w2 = on ? (up ? vH : vL) : na
+    color cw = up ? (vH < B ? bgc : cCol) : (vL > B ? bgc : cCol)
+    [w1, p1, p2, c2, w2, cw]
+
+[w1a, p1a, p2a, c2a, w2a, cwa] = cnd(B1, vis and sel == 1)
+[w1b, p1b, p2b, c2b, w2b, cwb] = cnd(B2, vis and sel == 2)
+[w1c, p1c, p2c, c2c, w2c, cwc] = cnd(B3, vis and sel == 3)
+
+// order: body, body mask, wick on top, wick mask
+plot(p1a, "Forecast A1", color=cCol, style=plot.style_columns, histbase=B1, offset=fN, editable=false, display=display.pane)
+plot(p2a, "Forecast A2", color=c2a, style=plot.style_columns, histbase=B1, offset=fN, editable=false, display=display.pane)
+plot(w1a, "Forecast A3", color=cCol, style=plot.style_histogram, linewidth=1, histbase=B1, offset=fN, editable=false, display=display.pane)
+plot(w2a, "Forecast A4", color=cwa, style=plot.style_histogram, linewidth=1, histbase=B1, offset=fN, editable=false, display=display.pane)
+plot(p1b, "Forecast B1", color=cCol, style=plot.style_columns, histbase=B2, offset=fN, editable=false, display=display.pane)
+plot(p2b, "Forecast B2", color=c2b, style=plot.style_columns, histbase=B2, offset=fN, editable=false, display=display.pane)
+plot(w1b, "Forecast B3", color=cCol, style=plot.style_histogram, linewidth=1, histbase=B2, offset=fN, editable=false, display=display.pane)
+plot(w2b, "Forecast B4", color=cwb, style=plot.style_histogram, linewidth=1, histbase=B2, offset=fN, editable=false, display=display.pane)
+plot(p1c, "Forecast C1", color=cCol, style=plot.style_columns, histbase=B3, offset=fN, editable=false, display=display.pane)
+plot(p2c, "Forecast C2", color=c2c, style=plot.style_columns, histbase=B3, offset=fN, editable=false, display=display.pane)
+plot(w1c, "Forecast C3", color=cCol, style=plot.style_histogram, linewidth=1, histbase=B3, offset=fN, editable=false, display=display.pane)
+plot(w2c, "Forecast C4", color=cwc, style=plot.style_histogram, linewidth=1, histbase=B3, offset=fN, editable=false, display=display.pane)
+
+// Probability fan: quantiles of this model's actual walk-forward errors (forecasts made in 2018-2026),
+// log10(actual / forecast) at horizons 0, 30, 90, 180, 365, 730 days, made monotone; beyond 730 days the width stays constant
+var float[] QH = array.from(0.0, 30.0, 90.0, 180.0, 365.0, 730.0)
+var float[] Q05 = array.from(0.0, -0.156, -0.228, -0.229, -0.252, -0.252)
+var float[] Q25 = array.from(0.0, -0.046, -0.083, -0.123, -0.123, -0.123)
+var float[] Q75 = array.from(0.0, 0.050, 0.088, 0.097, 0.147, 0.147)
+var float[] Q95 = array.from(0.0, 0.146, 0.269, 0.404, 0.404, 0.404)
+qf(float u, float[] q) =>
+    float r = array.get(q, 5)
+    for i = 0 to 4
+        if u >= array.get(QH, i) and u < array.get(QH, i + 1)
+            r := array.get(q, i) + (array.get(q, i + 1) - array.get(q, i)) * (u - array.get(QH, i)) / (array.get(QH, i + 1) - array.get(QH, i))
+    u <= 0 ? 0.0 : r
+
+// ---------- Halvings and the forecast ----------
+if barstate.islast
+    while array.size(prl) > 0
+        polyline.delete(array.pop(prl))
+    while array.size(cbx) > 0
+        box.delete(array.pop(cbx))
+    while array.size(cln) > 0
+        line.delete(array.pop(cln))
+    if showHv
+        int tLim = showFc ? timestamp("UTC", endYear, 1, 1, 0, 0) : time
+        for i = 2 to array.size(T) - 1
+            int th = array.get(T, i)
+            if th <= tLim
+                float yh = model(th)
+                array.push(hls, line.new(th, yh, th, yh * 1.01, xloc=xloc.bar_time, extend=extend.both, color=color.new(color.gray, 55), style=line.style_dashed))
+                array.push(lbs, label.new(th, yh * lvl(2.3), "Halving " + str.tostring(year(th)), xloc=xloc.bar_time, style=label.style_label_down, color=color.new(color.gray, 100), textcolor=color.gray, size=size.small))
+    if showPr
+        int t0 = prT0
+        int hN = prTE
+        bool tfB = (timeframe.isweekly or timeframe.ismonthly) and timeframe.multiplier == 1
+        float daysP = (hN - t0) / 86400000.0
+        int stp = math.max(prStep, int(math.ceil(daysP / 1500.0)))
+        int nq = tfB ? int(math.ceil((hN - time) / 86400000.0 / (timeframe.ismonthly ? 30.4375 : 7.0))) + 1 : math.max(1, int(math.ceil(daysP / stp)))
+        pa = array.new<chart.point>()
+        pb = array.new<chart.point>()
+        pu = array.new<chart.point>()
+        pd = array.new<chart.point>()
+        pu9 = array.new<chart.point>()
+        pd9 = array.new<chart.point>()
+        float laE = na
+        float lbE = na
+        bool bDone = false
+        int j0 = tfB ? math.min(0, int(math.floor((t0 - time) / 86400000.0 / (timeframe.ismonthly ? 30.4375 : 7.0))) - 1) : 0
+        nq := math.max(nq, j0 + 1)
+        for j = j0 to nq
+            int t = tfB ? math.min(hN, math.max(t0, fwdTime(time, j))) : (j == nq ? hN : t0 + j * stp * 86400000)
+            float u = (t - t0) / 86400000.0
+            float lmT = math.log10(model(t))
+            float la = meanAnch(t, lmT, prT0, z0f, c0f, zpl0f)
+            float lb = meanB(t, lmT)
+            float ls = prScen == "A" ? la : prScen == "B" ? lb : (1 - prWB) * la + prWB * lb
+            array.push(pa, chart.point.from_time(t, math.pow(10, la)))
+            // line B is drawn while it differs from A; after they merge only one remains
+            if not bDone
+                array.push(pb, chart.point.from_time(t, math.pow(10, lb)))
+                lbE := lb
+            if t > prTB and math.abs(la - lb) < 0.012
+                bDone := true
+            array.push(pu, chart.point.from_time(t, math.pow(10, ls + qf(u, Q75))))
+            array.push(pd, chart.point.from_time(t, math.pow(10, ls + qf(u, Q25))))
+            array.push(pu9, chart.point.from_time(t, math.pow(10, ls + qf(u, Q95))))
+            array.push(pd9, chart.point.from_time(t, math.pow(10, ls + qf(u, Q05))))
+            laE := la
+        if showPrMean
+            array.push(prl, polyline.new(pa, xloc=xloc.bar_time, line_color=colPr, line_style=line.style_dotted, line_width=2))
+            array.push(prl, polyline.new(pb, xloc=xloc.bar_time, line_color=colPrB, line_style=line.style_dotted, line_width=2))
+            array.push(lbs, label.new(hN, math.pow(10, laE), "A " + str.tostring(math.round((1 - prWB) * 100)) + "%", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(colPr, 100), textcolor=colPr, size=size.small))
+            array.push(lbs, label.new(prTB, prLB, "B " + str.tostring(math.round(prWB * 100)) + "%", xloc=xloc.bar_time, style=label.style_label_up, color=color.new(colPrB, 100), textcolor=colPrB, size=size.small))
+        if showPrMark
+            array.push(hls, line.new(prT0, prP0, prT0, prP0 * 1.01, xloc=xloc.bar_time, extend=extend.both, color=colPr, width=2))
+            array.push(hls, line.new(prTE, prP0, prTE, prP0 * 1.01, xloc=xloc.bar_time, extend=extend.both, color=colPr, width=2))
+            array.push(lbs, label.new(prT0, prP0, "Start " + str.tostring(prP0, "#,##0"), xloc=xloc.bar_time, style=label.style_label_right, color=colPr, textcolor=color.black, size=size.normal))
+            array.push(lbs, label.new(prTE, math.pow(10, math.max(laE, lbE)) * 1.5, "End " + str.format_time(prTE, "dd.MM.yyyy", "UTC"), xloc=xloc.bar_time, style=label.style_label_down, color=colPr, textcolor=color.black, size=size.normal))
+        if showPrBand
+            array.push(prl, polyline.new(pu, xloc=xloc.bar_time, line_color=color.new(colPr, 35), line_style=line.style_dotted, line_width=1))
+            array.push(prl, polyline.new(pd, xloc=xloc.bar_time, line_color=color.new(colPr, 35), line_style=line.style_dotted, line_width=1))
+            array.push(prl, polyline.new(pu9, xloc=xloc.bar_time, line_color=color.new(colPr, 65), line_style=line.style_dotted, line_width=1))
+            array.push(prl, polyline.new(pd9, xloc=xloc.bar_time, line_color=color.new(colPr, 65), line_style=line.style_dotted, line_width=1))
+            float uE = (hN - t0) / 86400000.0
+            float lsE = prScen == "A" ? laE : prScen == "B" ? lbE : laE
+            array.push(lbs, label.new(hN, math.pow(10, lsE + qf(uE, Q75)), "50%", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(colPr, 100), textcolor=color.new(colPr, 30), size=size.tiny))
+            array.push(lbs, label.new(hN, math.pow(10, lsE + qf(uE, Q95)), "90%", xloc=xloc.bar_time, style=label.style_label_left, color=color.new(colPr, 100), textcolor=color.new(colPr, 55), size=size.tiny))
+
+// alerts were removed: their 5 slots went to the extra levels (TradingView allows 64 plots per script)

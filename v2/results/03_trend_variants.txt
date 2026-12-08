@@ -1,0 +1,14 @@
+Full-sample fits
+nominal ~ S                coef [-1.99309  0.33809]  sigma 0.3244  R2 0.9556
+real ~ S                   coef [-1.72225  0.32778]  sigma 0.3162  R2 0.9551
+real ~ S + g*years         coef [-1.5388   0.29593  0.03227]  sigma 0.3110  R2 0.9566
+g = 0.0323 log10/yr = +7.7% real growth per year beyond supply (equals 7.2%/yr of coins leaving the float at unit elasticity)
+
+Walk-forward RMSE of the bare trend line (log10)
+horizon, days                     365    730   1460  bias@1460
+nominal S                       0.403  0.411  0.392   -0.10
+real S                          0.393  0.398  0.377   -0.07
+real S + g*t                    0.664  0.967  1.669   -0.36
+real S + g*t (g>=0, halved)     0.466  0.558  0.714   +0.12
+power law                       0.356  0.347  0.339   +0.17
+g estimated at the first origin 1.440, one third in -0.244, two thirds in 0.063, last 0.041 (log10/yr)

@@ -1,0 +1,40 @@
+data to 2026-05-23. RMSE in log10 units.
+
+All origins 2014+
+horizon, days                        30     90    180    365    730
+no change                         0.092  0.172  0.269  0.429  0.644
+v2 (final)                        0.104  0.182  0.245  0.332  0.371
+power law + reversion             0.093  0.172  0.256  0.354  0.356
+ridge                             0.095  0.187  0.270  0.440  0.458
+kNN                               0.094  0.179  0.288  0.429  0.507
+mean(v2, ridge)                   0.095  0.169  0.244  0.350  0.384
+realized price                    0.100  0.207  0.357  0.641  1.037
+metcalfe                          0.101  0.204  0.330  0.523  0.734
+mean(v2, PL rev, realized)        0.095  0.175  0.264  0.405  0.533
+median(v2, PL rev, realized)      0.095  0.179  0.264  0.367  0.381
+
+Origins 2014-2019
+horizon, days                        30     90    180    365    730
+no change                         0.102  0.187  0.295  0.470  0.764
+v2 (final)                        0.120  0.211  0.290  0.425  0.476
+power law + reversion             0.104  0.195  0.299  0.419  0.429
+ridge                             0.106  0.213  0.316  0.549  0.489
+kNN                               0.103  0.191  0.325  0.512  0.512
+mean(v2, ridge)                   0.107  0.192  0.287  0.446  0.466
+realized price                    0.115  0.245  0.432  0.777  1.265
+metcalfe                          0.106  0.200  0.313  0.484  0.764
+mean(v2, PL rev, realized)        0.108  0.200  0.311  0.490  0.660
+median(v2, PL rev, realized)      0.107  0.202  0.307  0.437  0.469
+
+Origins 2020+
+horizon, days                        30     90    180    365    730
+no change                         0.082  0.156  0.238  0.378  0.430
+v2 (final)                        0.086  0.147  0.190  0.177  0.125
+power law + reversion             0.080  0.146  0.202  0.263  0.220
+ridge                             0.083  0.157  0.213  0.270  0.410
+kNN                               0.084  0.167  0.245  0.311  0.501
+mean(v2, ridge)                   0.081  0.142  0.191  0.193  0.230
+realized price                    0.083  0.163  0.260  0.445  0.602
+metcalfe                          0.097  0.209  0.347  0.564  0.691
+mean(v2, PL rev, realized)        0.081  0.147  0.205  0.282  0.276
+median(v2, PL rev, realized)      0.082  0.154  0.211  0.268  0.206
