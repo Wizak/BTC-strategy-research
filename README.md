@@ -1,3 +1,5 @@
+Not Aactual nowdays!
+
 # BTC Strategy Lab
 
 > A power-law-based investment calculator for Bitcoin, accompanied by a multi-method
