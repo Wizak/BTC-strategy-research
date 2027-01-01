@@ -1,0 +1,13 @@
+origin 2026-12-27, close 49237, weekly volatility 6.3%
+  4 w    50003   50% 46852-54105   80% 44017-60036   shrinkage 0.37   weights RW 0.23 S0 0.23 Sc 0.15 P0 0.24 Pc 0.15
+ 13 w    55932   50% 48167-66224   80% 43498-80518   shrinkage 0.71   weights RW 0.21 S0 0.23 Sc 0.16 P0 0.24 Pc 0.16
+ 26 w    65683   50% 54314-79303   80% 47946-109147   shrinkage 0.95   weights RW 0.17 S0 0.21 Sc 0.19 P0 0.23 Pc 0.20
+ 52 w    78209   50% 60194-105272   80% 50228-133486   shrinkage 1.00   weights RW 0.11 S0 0.21 Sc 0.21 P0 0.23 Pc 0.23
+104 w   136345   50% 106828-183089   80% 79469-221926   shrinkage 1.00   weights RW 0.06 S0 0.22 Sc 0.20 P0 0.29 Pc 0.23
+weekly close below 46353: 26 w 51%  52 w 53%  104 w 50%
+weekly close below 41000: 26 w 20%  52 w 24%  104 w 22%
+weekly close below 32000: 26 w 0%  52 w 0%  104 w 0%
+weekly close below 28300: 26 w 0%  52 w 0%  104 w 0%
+weekly close above 64600: 26 w 54%  52 w 80%  104 w 99%
+weekly close above 123524: 26 w 9%  52 w 23%  104 w 68%
+52 w chances rest on about 14 non-overlapping past windows: read 0% as "under 7%"

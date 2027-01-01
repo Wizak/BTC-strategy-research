@@ -1,0 +1,591 @@
+//@version=6
+// BTC Forecast v3 - a self-fitting weekly forecast with its backtest on the chart.
+//
+// Trends, cycle shape, weights, shrinkage and bands are re-estimated on every weekly bar from the bars before it; no
+// price level, target or scenario is typed in. Built-in facts: halving dates, the supply schedule, and weekly closes of
+// July 2010 - December 2011, which most symbols lack. Fixed choices: the five forecasters, a one-year half-life, a
+// 104-week volatility window. What you see on a past bar is what the model said at that time; it does not change later.
+//
+// Five forecasters (no change; supply trend; supply trend + halving cycle; power law; power law + halving cycle) are
+// weighted by their own past accuracy. Bands and chances come from the model's own past errors.
+// Method, tests and the Python reference: https://github.com/Wizak/BTC-strategy-research (v3/)
+// Use on 1W with a BTC/USD symbol whose history starts by 2011: CRYPTO:BTCUSD, INDEX:BTCUSD or BITSTAMP:BTCUSD.
+indicator("BTC Forecast v3", "BTC v3", overlay = true, max_polylines_count = 20, max_labels_count = 50, max_lines_count = 50)
+
+// ---------- Inputs ----------
+string G1 = "Forecast"
+bool   showPath = input.bool(true, "Forecast line", group = G1)
+bool   showFan  = input.bool(true, "50% and 80% bands", group = G1)
+float  userLvl  = input.price(32000, "Your level: chance to close below / above it", group = G1)
+
+string G2 = "Backtest on the chart"
+string btSel    = input.string("12 months", "Show past forecasts made this long ago", options = ["Off", "3 months", "6 months", "12 months", "24 months"], group = G2)
+bool   rewind   = input.bool(false, "Rewind: redraw the forecast as it was on a past date", group = G2)
+int    rewindT  = input.time(timestamp("02 Jan 2023 00:00 +0000"), "Rewind date (drag the line on the chart)", group = G2)
+
+string G3 = "Trend"
+bool   showTr   = input.bool(true, "Trend and sigma levels (as known at each bar)", group = G3)
+bool   showHv   = input.bool(true, "Halvings", group = G3)
+
+string G4 = "Style"
+color  colF     = input.color(#4dd0e1, "Forecast", inline = "c", group = G4)
+color  colB     = input.color(#ffb74d, "Past forecasts", inline = "c", group = G4)
+color  colT     = input.color(#9e9e9e, "Trend", inline = "c", group = G4)
+bool   showTbl  = input.bool(true, "Table", inline = "t", group = G4)
+string tblPos   = input.string("Bottom right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle left"], inline = "t", group = G4)
+string tblSize  = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "t", group = G4)
+
+// ---------- Constants ----------
+int   DAY  = 86400000
+int   WEEK = 604800000
+int   GEN  = timestamp("UTC", 2009, 1, 3, 0, 0)
+int   HMAX = 104        // weeks ahead; nothing is drawn beyond the tested horizon
+int   NB   = 104        // phase bins of the cycle profile
+int   NE   = 5          // forecasters
+float HL   = 52.0       // half-life of a deviation from trend, weeks (26 to 104 give almost the same accuracy)
+int   MIN_WEIGHT = 26   // scored forecasts needed before weights are learned
+int   MIN_SHRINK = 52   // ... before shrinkage is learned
+int   MIN_BAND   = 40   // ... before bands are shown
+
+var array<int> KN   = array.from(1, 2, 4, 6, 8, 10, 13, 16, 20, 26, 32, 39, 46, 52, 60, 69, 78, 91, 104)   // forecast knots, weeks
+var array<int> SH   = array.from(2, 6, 9, 13, 18)                                                          // knots shown in the table: 4, 13, 26, 52, 104
+int   NK   = array.size(KN)
+int   NS   = array.size(SH)
+
+// Protocol facts: halvings (2028 and later at 144 blocks a day) and circulating supply at these dates, M BTC
+f_dayOf(int t) => (t - GEN) / (DAY * 1.0)
+var array<float> HD = array.from(0.0, f_dayOf(timestamp("UTC", 2012, 11, 28, 0, 0)), f_dayOf(timestamp("UTC", 2016, 7, 9, 0, 0)),
+     f_dayOf(timestamp("UTC", 2020, 5, 11, 0, 0)), f_dayOf(timestamp("UTC", 2024, 4, 20, 0, 0)), f_dayOf(timestamp("UTC", 2028, 4, 12, 0, 0)),
+     f_dayOf(timestamp("UTC", 2032, 4, 9, 0, 0)), f_dayOf(timestamp("UTC", 2036, 4, 7, 0, 0)), f_dayOf(timestamp("UTC", 2040, 4, 5, 0, 0)))
+var array<float> HI = array.from(0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
+var array<float> SD = array.from(0.0, f_dayOf(timestamp("UTC", 2010, 7, 18, 0, 0)), array.get(HD, 1), array.get(HD, 2), array.get(HD, 3),
+     array.get(HD, 4), array.get(HD, 5), array.get(HD, 6), array.get(HD, 7), array.get(HD, 8))
+var array<float> SV = array.from(0.0, 3.4478, 10.5, 15.75, 18.375, 19.6875, 20.34375, 20.671875, 20.8359375, 20.91796875)
+
+// Weekly closes from 18 July 2010 to 25 December 2011 (Coin Metrics), so that the result does not depend on the symbol
+var array<float> EARLY = array.from(0.0858, 0.0505, 0.0611, 0.0609, 0.0651, 0.0659, 0.064, 0.0616, 0.0615, 0.0627, 0.062, 0.0611, 0.0971,
+     0.102, 0.115, 0.1925, 0.34, 0.279, 0.2767, 0.2714, 0.2029, 0.2199, 0.2401, 0.265, 0.3, 0.323,
+     0.3868, 0.4424, 0.4771, 0.898, 1.05, 0.865, 0.895, 0.8848, 0.8925, 0.7415, 0.822, 0.779, 0.7332,
+     1.098, 1.632, 3.094, 3.849, 6.925, 6.712, 8.401, 16.543, 18.85, 17.511, 16.361, 15.458, 14.623,
+     13.258, 13.993, 13.373, 8.502, 10.807, 11.354, 9.031, 8.203, 5.853, 5.237, 5.341, 5.007, 4.112,
+     3.61, 3.148, 3.257, 2.963, 2.986, 2.202, 2.478, 2.82, 3.249, 3.194, 4.234)
+
+// ---------- Helpers ----------
+// linear interpolation with flat ends
+f_lin(array<float> xs, array<float> ys, float x) =>
+    int n = array.size(xs)
+    float r = array.get(ys, n - 1)
+    if x <= array.get(xs, 0)
+        r := array.get(ys, 0)
+    else
+        for i = 1 to n - 1
+            if x <= array.get(xs, i)
+                float x0 = array.get(xs, i - 1)
+                float y0 = array.get(ys, i - 1)
+                r := y0 + (array.get(ys, i) - y0) * (x - x0) / (array.get(xs, i) - x0)
+                break
+    r
+
+// supply smoothed with a centred triangular window of +-730 days: removes the kinks at halvings without lag
+f_supply(float d) =>
+    float s = 0.0
+    float ws = 0.0
+    for i = 0 to 16
+        float u = i / 8.0 - 1.0
+        float w = 1.0 - math.abs(u) + 0.0001
+        s += w * f_lin(SD, SV, d + 730.0 * u)
+        ws += w
+    s / ws
+
+// quantile of a sorted array (linear, same definition as numpy)
+f_quant(array<float> a, float q) =>
+    int n = array.size(a)
+    float p = q * (n - 1)
+    int i = math.min(n - 2, int(math.floor(p)))
+    float v = array.get(a, i)
+    v + (array.get(a, i + 1) - v) * (p - i)
+
+f_price(float logp) => math.pow(10, logp)
+
+// ---------- State ----------
+type Rec
+    int          t          // bar open time
+    float        y          // log10 close
+    float        vol        // weekly volatility, log10
+    array<float> e          // forecasts of the five forecasters, NK * NE
+    array<float> f0         // weighted forecast before shrinkage, per knot
+    array<float> f          // final forecast, per knot
+    array<float> lo         // lowest scaled error in each knot interval, filled as the future arrives
+    array<float> hi         // highest scaled error
+    array<float> b10        // 80% band at the shown horizons
+    array<float> b90
+
+var array<Rec>   recs = array.new<Rec>()
+var array<float> aY = array.new<float>()    // log10 close
+var array<float> aS = array.new<float>()    // smoothed supply, 104 weeks ahead of aY
+var array<float> aL = array.new<float>()    // log10 days since genesis
+var array<float> aP = array.new<float>()    // halving phase
+// running sums for the two regressions
+var float sN = 0.0
+var float sY = 0.0
+var float sYY = 0.0
+var float sS = 0.0
+var float sSS = 0.0
+var float sSY = 0.0
+var float sL = 0.0
+var float sLL = 0.0
+var float sLY = 0.0
+var float sSL = 0.0
+// sums of completed-cycle paths by phase bin
+var array<float> cY = array.new<float>(NB, 0.0)
+var array<float> cS = array.new<float>(NB, 0.0)
+var array<float> cL = array.new<float>(NB, 0.0)
+var int nCyc = 0
+// learning, per knot
+var array<float> sse = array.new<float>(NK * NE, 0.0)
+var array<int>   cnt = array.new<int>(NK, 0)
+var array<float> sxy = array.new<float>(NK, 0.0)
+var array<float> sxx = array.new<float>(NK, 0.0)
+type Errs
+    array<float> v
+var array<Errs>  errs = array.new<Errs>()
+// scoreboard, per shown horizon
+var array<float> qM = array.new<float>(NS, 0.0)
+var array<float> qR = array.new<float>(NS, 0.0)
+var array<int>   nT = array.new<int>(NS, 0)
+var array<int>   nHit = array.new<int>(NS, 0)
+var array<int>   nUp = array.new<int>(NS, 0)
+var array<int>   nBand = array.new<int>(NS, 0)
+var array<int>   nIn = array.new<int>(NS, 0)
+var bool gaps = false
+var int  firstT = na
+
+// cycle path at phase ph (periodic, so there is no jump at a halving)
+f_cycle(float ph, bool useS, float a, float b) =>
+    float pos = (ph - math.floor(ph)) * NB - 0.5
+    int i0 = int(math.floor(pos))
+    float w = pos - i0
+    int k0 = (i0 + NB) % NB
+    int k1 = (i0 + 1) % NB
+    float x0 = useS ? array.get(cS, k0) : array.get(cL, k0)
+    float x1 = useS ? array.get(cS, k1) : array.get(cL, k1)
+    float v0 = (array.get(cY, k0) - b * x0) / nCyc - a
+    float v1 = (array.get(cY, k1) - b * x1) / nCyc - a
+    v0 + (v1 - v0) * w
+
+// ---------- Model, one pass per weekly bar ----------
+bool tfOk = timeframe.isweekly and timeframe.multiplier == 1
+if barstate.isfirst
+    firstT := time
+int  FIRST = timestamp("UTC", 2011, 12, 26, 0, 0)          // first weekly bar taken from the chart
+bool symOk = chart.is_standard and (str.contains(syminfo.ticker, "BTCUSD") or syminfo.ticker == "BLX")
+bool histOk = firstT <= FIRST + 6 * DAY
+bool used = tfOk and symOk and histOk and time >= FIRST
+
+float trend = na
+float sigma = na
+float btF = na
+float btLo = na
+float btHi = na
+int btS = btSel == "3 months" ? 1 : btSel == "6 months" ? 2 : btSel == "12 months" ? 3 : btSel == "24 months" ? 4 : -1
+
+if used
+    float d0 = f_dayOf(time) + 6.0                 // the day the weekly bar closes
+    float y = math.log10(close)
+    if array.size(aY) == 0
+        int np = array.size(EARLY)
+        float e0 = d0 - 7.0 * np
+        for w = 0 to np + HMAX
+            array.push(aS, f_supply(e0 + 7.0 * w))
+            array.push(aL, math.log10(e0 + 7.0 * w))
+            array.push(aP, f_lin(HD, HI, e0 + 7.0 * w))
+        for w = 0 to np - 1
+            float ye = math.log10(array.get(EARLY, w))
+            float se = array.get(aS, w)
+            float le = array.get(aL, w)
+            array.push(aY, ye)
+            sN += 1
+            sY += ye
+            sYY += ye * ye
+            sS += se
+            sSS += se * se
+            sSY += se * ye
+            sL += le
+            sLL += le * le
+            sLY += le * ye
+            sSL += se * le
+    else
+        float d1 = d0 + 7.0 * HMAX
+        array.push(aS, f_supply(d1))
+        array.push(aL, math.log10(d1))
+        array.push(aP, f_lin(HD, HI, d1))
+        if time - time[1] != WEEK
+            gaps := true
+    array.push(aY, y)
+    int i = array.size(aY) - 1
+    float si = array.get(aS, i)
+    float li = array.get(aL, i)
+    float pi = array.get(aP, i)
+
+    // 1. regressions of log price on supply and on log time, all bars so far
+    sN += 1
+    sY += y
+    sYY += y * y
+    sS += si
+    sSS += si * si
+    sSY += si * y
+    sL += li
+    sLL += li * li
+    sLY += li * y
+    sSL += si * li
+
+    // 2. a halving cycle has just ended: add its path to the profile
+    int cy = int(math.floor(pi))
+    int cyPrev = i > 0 ? int(math.floor(array.get(aP, i - 1))) : cy
+    if cy > cyPrev and cyPrev >= 1
+        int p = 0
+        while int(math.floor(array.get(aP, p))) < cyPrev
+            p += 1
+        for b = 0 to NB - 1
+            float x = (b + 0.5) / NB
+            while p + 1 < i - 1 and array.get(aP, p + 1) - cyPrev < x
+                p += 1
+            float x0 = array.get(aP, p) - cyPrev
+            float x1 = array.get(aP, p + 1) - cyPrev
+            float w = math.max(0.0, math.min(1.0, (x - x0) / (x1 - x0)))
+            array.set(cY, b, array.get(cY, b) + array.get(aY, p) + w * (array.get(aY, p + 1) - array.get(aY, p)))
+            array.set(cS, b, array.get(cS, b) + array.get(aS, p) + w * (array.get(aS, p + 1) - array.get(aS, p)))
+            array.set(cL, b, array.get(cL, b) + array.get(aL, p) + w * (array.get(aL, p + 1) - array.get(aL, p)))
+        nCyc += 1
+
+    if f_dayOf(timestamp("UTC", 2012, 1, 1, 0, 0)) <= d0
+        if array.size(errs) == 0
+            for k = 0 to NK - 1
+                array.push(errs, Errs.new(array.new<float>()))
+        int r = array.size(recs)                   // index of today's record
+
+        // 3. score the forecasts whose target week has just closed
+        if barstate.isconfirmed
+            for k = 0 to NK - 1
+                int h = array.get(KN, k)
+                if r - h >= 0
+                    Rec o = array.get(recs, r - h)
+                    for q = 0 to NE - 1
+                        float er = array.get(o.e, k * NE + q) - y
+                        array.set(sse, k * NE + q, array.get(sse, k * NE + q) + er * er)
+                    array.set(cnt, k, array.get(cnt, k) + 1)
+                    float pc = array.get(o.f0, k) - o.y
+                    array.set(sxy, k, array.get(sxy, k) + pc * (y - o.y))
+                    array.set(sxx, k, array.get(sxx, k) + pc * pc)
+                    Errs ek = array.get(errs, k)
+                    array.push(ek.v, (y - array.get(o.f, k)) / o.vol)
+                    // extremes of the scaled error between the previous knot and this one
+                    int hp = k == 0 ? 0 : array.get(KN, k - 1)
+                    float fp = k == 0 ? o.y : array.get(o.f, k - 1)
+                    float fk = array.get(o.f, k)
+                    float eLo = 1e10
+                    float eHi = -1e10
+                    for w = hp + 1 to h
+                        float ew = (array.get(aY, i - h + w) - fp - (fk - fp) * (w - hp) / (h - hp)) / o.vol
+                        eLo := math.min(eLo, ew)
+                        eHi := math.max(eHi, ew)
+                    array.push(o.lo, eLo)
+                    array.push(o.hi, eHi)
+            for s = 0 to NS - 1
+                int k = array.get(SH, s)
+                int h = array.get(KN, k)
+                if r - h >= 0
+                    Rec o = array.get(recs, r - h)
+                    if f_dayOf(o.t) + 6.0 >= f_dayOf(timestamp("UTC", 2014, 1, 1, 0, 0))
+                        float fk = array.get(o.f, k)
+                        array.set(qM, s, array.get(qM, s) + (fk - y) * (fk - y))
+                        array.set(qR, s, array.get(qR, s) + (o.y - y) * (o.y - y))
+                        array.set(nT, s, array.get(nT, s) + 1)
+                        array.set(nHit, s, array.get(nHit, s) + ((fk > o.y) == (y > o.y) ? 1 : 0))
+                        array.set(nUp, s, array.get(nUp, s) + (y > o.y ? 1 : 0))
+                        if not na(array.get(o.b10, s))
+                            array.set(nBand, s, array.get(nBand, s) + 1)
+                            array.set(nIn, s, array.get(nIn, s) + (y >= array.get(o.b10, s) and y <= array.get(o.b90, s) ? 1 : 0))
+
+        // 4. current fits
+        float bS = (sSY - sS * sY / sN) / (sSS - sS * sS / sN)
+        float aaS = (sY - bS * sS) / sN
+        float bL = (sLY - sL * sY / sN) / (sLL - sL * sL / sN)
+        float aaL = (sY - bL * sL) / sN
+        float tS = aaS + bS * si
+        float tL = aaL + bL * li
+        trend := 0.5 * (tS + tL)
+        // spread of price around the average of the two trends
+        float vY = sYY / sN - (sY / sN) * (sY / sN)
+        float cSY = sSY / sN - sS * sY / (sN * sN)
+        float cLY = sLY / sN - sL * sY / (sN * sN)
+        float vS = sSS / sN - (sS / sN) * (sS / sN)
+        float vL = sLL / sN - (sL / sN) * (sL / sN)
+        float cSL = sSL / sN - sS * sL / (sN * sN)
+        sigma := math.sqrt(math.max(0.0, vY - bS * cSY - bL * cLY + 0.25 * bS * bS * vS + 0.25 * bL * bL * vL + 0.5 * bS * bL * cSL))
+        // volatility of the last 104 weekly changes
+        int nv = math.min(104, i)
+        float m1 = (y - array.get(aY, i - nv)) / nv
+        float m2 = 0.0
+        for w = 0 to nv - 1
+            float dv = array.get(aY, i - w) - array.get(aY, i - w - 1) - m1
+            m2 += dv * dv
+        float vol = math.sqrt(m2 / nv)
+
+        // 5. today's forecasts
+        Rec n = Rec.new(time, y, vol, array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+        float pS = nCyc > 0 ? f_cycle(pi, true, aaS, bS) : 0.0
+        float pL = nCyc > 0 ? f_cycle(pi, false, aaL, bL) : 0.0
+        for k = 0 to NK - 1
+            int h = array.get(KN, k)
+            float dec = math.pow(0.5, h / HL)
+            float ph = array.get(aP, i + h)
+            float fS = aaS + bS * array.get(aS, i + h)
+            float fL = aaL + bL * array.get(aL, i + h)
+            array.push(n.e, y)
+            array.push(n.e, fS + (y - tS) * dec)
+            array.push(n.e, nCyc > 0 ? fS + (y - tS - pS) * dec + f_cycle(ph, true, aaS, bS) : fS + (y - tS) * dec)
+            array.push(n.e, fL + (y - tL) * dec)
+            array.push(n.e, nCyc > 0 ? fL + (y - tL - pL) * dec + f_cycle(ph, false, aaL, bL) : fL + (y - tL) * dec)
+            float num = 0.0
+            float den = 0.0
+            for q = 0 to NE - 1
+                float w = array.get(cnt, k) < MIN_WEIGHT ? 1.0 : 1.0 / array.get(sse, k * NE + q)
+                num += w * array.get(n.e, k * NE + q)
+                den += w
+            float f0 = num / den
+            float lam = array.get(cnt, k) < MIN_SHRINK ? 1.0 : math.max(0.0, math.min(1.0, array.get(sxy, k) / array.get(sxx, k)))
+            array.push(n.f0, f0)
+            array.push(n.f, y + lam * (f0 - y))
+        for s = 0 to NS - 1
+            int k = array.get(SH, s)
+            Errs ek = array.get(errs, k)
+            if array.size(ek.v) >= MIN_BAND
+                array<float> srt = array.copy(ek.v)
+                array.sort(srt)
+                array.push(n.b10, array.get(n.f, k) + f_quant(srt, 0.1) * vol)
+                array.push(n.b90, array.get(n.f, k) + f_quant(srt, 0.9) * vol)
+            else
+                array.push(n.b10, na)
+                array.push(n.b90, na)
+        array.push(recs, n)
+
+        // 6. what the model said about this bar `btS` ago
+        if btS >= 0
+            int k = array.get(SH, btS)
+            int h = array.get(KN, k)
+            if r - h >= 0
+                Rec o = array.get(recs, r - h)
+                if not na(array.get(o.b10, btS))
+                    btF := f_price(array.get(o.f, k))
+                    btLo := f_price(array.get(o.b10, btS))
+                    btHi := f_price(array.get(o.b90, btS))
+
+// ---------- Plots ----------
+dsp = display.pane + display.data_window            // no price labels on the scale
+float pT = showTr ? f_price(trend) : na
+plot(pT, "Trend", color.new(colT, 10), 2, display = dsp)
+plot(showTr ? f_price(trend + sigma) : na, "+1 sigma", color.new(#ef5350, 45), 1, display = dsp)
+plot(showTr ? f_price(trend + 2 * sigma) : na, "+2 sigma", color.new(#ef5350, 65), 1, display = dsp)
+plot(showTr ? f_price(trend - sigma) : na, "-1 sigma", color.new(#26a69a, 45), 1, display = dsp)
+plot(showTr ? f_price(trend - 2 * sigma) : na, "-2 sigma", color.new(#26a69a, 65), 1, display = dsp)
+plBtL = plot(btLo, "Past forecast: 80% band, low", color.new(colB, 75), 1, display = dsp)
+plBtH = plot(btHi, "Past forecast: 80% band, high", color.new(colB, 75), 1, display = dsp)
+fill(plBtL, plBtH, color.new(colB, 90), "Past forecast: 80% band")
+plot(btF, "Past forecast", colB, 2, display = dsp)
+plot((math.log10(close) - trend) / sigma, "Deviation from trend, sigma", display = display.data_window)
+
+// ---------- Forecast drawing ----------
+var array<polyline> dPl = array.new<polyline>()
+var array<label> dLb = array.new<label>()
+var array<line> dLn = array.new<line>()
+
+// closed polygon between two quantiles of the forecast made at record r
+f_band(Rec o, array<float> lo, array<float> hi, color c) =>
+    array<chart.point> pts = array.new<chart.point>()
+    array.push(pts, chart.point.from_time(o.t, f_price(o.y)))
+    int n = array.size(lo)
+    for k = 0 to n - 1
+        array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(hi, k))))
+    for k = n - 1 to 0
+        array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(lo, k))))
+    array.push(dPl, polyline.new(pts, closed = true, xloc = xloc.bar_time, line_color = color.new(c, 100), fill_color = c, line_width = 1))
+
+f_months(int h) => h == 4 ? "1 month" : h == 13 ? "3 months" : h == 26 ? "6 months" : h == 52 ? "12 months" : "24 months"
+f_num(float p) => p >= 1000000 ? str.tostring(p / 1000000, "0.00") + "M" : p >= 10000 ? str.tostring(p / 1000, "0.0") + "k" : str.tostring(p, "#,##0")
+
+int R = array.size(recs) - 1
+if rewind and barstate.islast and R > 0
+    int pick = 0
+    for j = 0 to R
+        Rec q = array.get(recs, j)
+        if q.t + WEEK <= rewindT                   // the last week that had closed by that date
+            pick := j
+    R := pick
+
+if barstate.islast
+    while array.size(dPl) > 0
+        polyline.delete(array.pop(dPl))
+    while array.size(dLb) > 0
+        label.delete(array.pop(dLb))
+    while array.size(dLn) > 0
+        line.delete(array.pop(dLn))
+
+if barstate.islast and R >= 0
+    Rec o = array.get(recs, R)
+    if showFan
+        array<float> q10 = array.new<float>()
+        array<float> q25 = array.new<float>()
+        array<float> q75 = array.new<float>()
+        array<float> q90 = array.new<float>()
+        bool enough = true
+        for k = 0 to NK - 1
+            // only errors that were known at the origin
+            Errs ek = array.get(errs, k)
+            int known = math.min(array.size(ek.v), R - array.get(KN, k) + 1)
+            if known < MIN_BAND
+                enough := false
+            if enough
+                array<float> srt = array.copy(array.slice(ek.v, 0, known))
+                array.sort(srt)
+                float f = array.get(o.f, k)
+                array.push(q10, f + f_quant(srt, 0.10) * o.vol)
+                array.push(q25, f + f_quant(srt, 0.25) * o.vol)
+                array.push(q75, f + f_quant(srt, 0.75) * o.vol)
+                array.push(q90, f + f_quant(srt, 0.90) * o.vol)
+        if array.size(q10) > 0
+            f_band(o, q10, q90, color.new(colF, 88))
+            f_band(o, q25, q75, color.new(colF, 78))
+    if showPath
+        array<chart.point> pts = array.new<chart.point>()
+        array.push(pts, chart.point.from_time(o.t, f_price(o.y)))
+        for k = 0 to NK - 1
+            array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(o.f, k))))
+        array.push(dPl, polyline.new(pts, xloc = xloc.bar_time, line_color = colF, line_width = 2))
+        for s = 2 to NS - 1
+            int k = array.get(SH, s)
+            float pf = f_price(array.get(o.f, k))
+            array.push(dLb, label.new(o.t + array.get(KN, k) * WEEK, pf, f_num(pf), xloc = xloc.bar_time, style = label.style_label_down, color = color.new(colF, 20), textcolor = color.black, size = size.small))
+    if rewind
+        array.push(dLn, line.new(o.t, f_price(o.y), o.t, f_price(o.y) * 1.01, xloc = xloc.bar_time, extend = extend.both, color = color.new(colF, 40), width = 1))
+        array.push(dLb, label.new(o.t, f_price(o.y), "As of " + str.format_time(o.t + 6 * DAY, "dd.MM.yyyy", "UTC"), xloc = xloc.bar_time, style = label.style_label_right, color = color.new(colF, 20), textcolor = color.black, size = size.small))
+
+if barstate.islast and showHv and tfOk
+    for i = 1 to 5
+        int th = GEN + int(array.get(HD, i) * DAY)
+        array.push(dLn, line.new(th, close, th, close * 1.01, xloc = xloc.bar_time, extend = extend.both, color = color.new(color.gray, 65), style = line.style_dotted))
+
+// ---------- Table ----------
+string tp = switch tblPos
+    "Top right" => position.top_right
+    "Top left" => position.top_left
+    "Bottom left" => position.bottom_left
+    "Middle left" => position.middle_left
+    => position.bottom_right
+string tz = tblSize == "Tiny" ? size.tiny : tblSize == "Normal" ? size.normal : size.small
+var table tb = table.new(tp, 6, 12, bgcolor = color.new(#131722, 8), border_width = 1, border_color = color.new(color.gray, 85), frame_width = 1, frame_color = color.new(color.gray, 70))
+
+f_cell(int c, int r, string txt, color col, string tip = "") =>
+    table.cell(tb, c, r, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
+
+// chance that some weekly close within the horizon of knot kMax is below (above) a level, from record R
+f_chance(float level, bool below, int kMax) =>
+    Rec o = array.get(recs, R)
+    float l = math.log10(level)
+    int h = array.get(KN, kMax)
+    int hits = 0
+    int n = 0
+    if R - h >= 0
+        for j = 0 to R - h
+            Rec p = array.get(recs, j)
+            if array.size(p.lo) > kMax
+                n += 1
+                for k = 0 to kMax
+                    float f = 0.5 * (array.get(o.f, k) + (k == 0 ? o.y : array.get(o.f, k - 1)))
+                    bool hit = below ? f + array.get(p.lo, k) * o.vol <= l : f + array.get(p.hi, k) * o.vol >= l
+                    if hit
+                        hits += 1
+                        break
+    // never claim more certainty than the number of non-overlapping past windows supports
+    float pr = n >= 5 * h ? 100.0 * hits / n : na
+    float fl = n > 0 ? 100.0 * h / n : na
+    na(pr) ? "-" : pr < fl ? "<" + str.tostring(fl, "0") + "%" : pr > 100 - fl ? ">" + str.tostring(100 - fl, "0") + "%" : str.tostring(pr, "0") + "%"
+
+color cTxt = #d1d4dc
+color cDim = #787b86
+color cGood = #26a69a
+color cBad = #ef5350
+if barstate.islast and showTbl
+    table.clear(tb, 0, 0, 5, 11)
+    if not tfOk
+        f_cell(0, 0, "BTC Forecast v3 works on the 1W chart. Switch the timeframe to 1W.", color.orange)
+    else if not symOk or not histOk
+        f_cell(0, 0, "Use ordinary candles of a BTC/USD symbol with history from 2011: CRYPTO:BTCUSD, INDEX:BTCUSD, BITSTAMP:BTCUSD.", color.orange)
+    else if R >= 0
+        Rec o = array.get(recs, R)
+        int iR = array.size(aY) - array.size(recs) + R      // the same week in the price array
+        f_cell(0, 0, rewind ? "As of " + str.format_time(o.t + 6 * DAY, "dd.MM.yy", "UTC") : "From " + f_num(f_price(o.y)), colF, "Start of the forecast. Without rewind it follows the live price.")
+        f_cell(1, 0, "Forecast", cDim)
+        f_cell(2, 0, "80% range", cDim, "From the model's own past errors, scaled by current volatility")
+        if rewind
+            f_cell(3, 0, "Actual", cDim, "The weekly close that far after the rewind date")
+            f_cell(4, 0, "Missed by", cDim, "Actual price against the forecast")
+            f_cell(5, 0, "In range", cDim, "Whether the actual price landed inside the 80% range")
+        else
+            f_cell(3, 0, "Miss vs no change", cDim, "How much smaller the typical (RMS) miss is than that of 'the price will not change'. Weekly forecasts since 2014, each fitted on earlier data. Under 5%: no skill. Mind how few independent tests stand behind long horizons (last column).")
+            f_cell(4, 0, "Direction", cDim, "How often up / down was right. In brackets: how often the price simply went up.")
+            f_cell(5, 0, "In range", cDim, "How often the price landed inside the 80% range given in advance. 80% is ideal. In brackets: number of non-overlapping tests.")
+        for s = 0 to NS - 1
+            int k = array.get(SH, s)
+            int h = array.get(KN, k)
+            int n = array.get(nT, s)
+            float sk = n > 0 ? 100.0 * (1.0 - math.sqrt(array.get(qM, s) / array.get(qR, s))) : na
+            bool ok = sk >= 5
+            float fk = array.get(o.f, k)
+            float bLo = array.get(o.b10, s)
+            float bHi = array.get(o.b90, s)
+            f_cell(0, s + 1, f_months(h), cTxt)
+            f_cell(1, s + 1, f_num(f_price(fk)), ok or rewind ? cTxt : cDim)
+            f_cell(2, s + 1, na(bLo) ? "-" : f_num(f_price(bLo)) + " - " + f_num(f_price(bHi)), cTxt)
+            if rewind
+                bool known = R + h < array.size(recs) - (barstate.isconfirmed ? 0 : 1)   // closed weeks only
+                float ya = known ? array.get(aY, iR + h) : na
+                bool inside = known and not na(bLo) and ya >= bLo and ya <= bHi
+                float miss = 100.0 * (math.pow(10, ya - fk) - 1.0)
+                f_cell(3, s + 1, known ? f_num(f_price(ya)) : "not yet", known ? cTxt : cDim)
+                f_cell(4, s + 1, known ? (miss > 0 ? "+" : "") + str.tostring(miss, "0") + "%" : "", cTxt)
+                f_cell(5, s + 1, not known or na(bLo) ? "" : inside ? "yes" : "no", inside ? cGood : cBad)
+            else
+                f_cell(3, s + 1, na(sk) ? "-" : ok ? "-" + str.tostring(sk, "0") + "%" : "no skill", ok ? cGood : cDim)
+                f_cell(4, s + 1, n > 0 ? str.tostring(100.0 * array.get(nHit, s) / n, "0") + "% (" + str.tostring(100.0 * array.get(nUp, s) / n, "0") + "%)" : "-", ok ? cTxt : cDim)
+                f_cell(5, s + 1, array.get(nBand, s) > 0 ? str.tostring(100.0 * array.get(nIn, s) / array.get(nBand, s), "0") + "% (" + str.tostring(math.max(1, math.floor(n / h))) + ")" : "-", cTxt)
+        // lowest and highest weekly close known at the origin
+        float mn = o.y
+        float mx = o.y
+        for j = 0 to iR
+            float yj = array.get(aY, j)
+            mx := math.max(mx, yj)
+            if j > iR - 52
+                mn := math.min(mn, yj)
+        f_cell(0, 6, "Chance of a weekly close", colF, "Share of past forecast errors that, applied to today's forecast, take the price there at least once within the period")
+        f_cell(1, 6, "6 months", cDim)
+        f_cell(2, 6, "12 months", cDim)
+        float py = f_price(o.y)
+        bool dn = userLvl < py
+        f_cell(0, 7, (dn ? "below " : "above ") + f_num(userLvl) + " (yours)", cTxt)
+        f_cell(1, 7, f_chance(userLvl, dn, 9), cTxt)
+        f_cell(2, 7, f_chance(userLvl, dn, 13), cTxt)
+        f_cell(0, 8, "below " + f_num(f_price(mn)) + " (52-week low)", cTxt)
+        f_cell(1, 8, f_chance(f_price(mn), true, 9), cTxt)
+        f_cell(2, 8, f_chance(f_price(mn), true, 13), cTxt)
+        f_cell(0, 9, "above " + f_num(f_price(mx)) + " (record close)", cTxt)
+        f_cell(1, 9, f_chance(f_price(mx), false, 9), cTxt)
+        f_cell(2, 9, f_chance(f_price(mx), false, 13), cTxt)
+        f_cell(0, 10, gaps ? "Warning: the chart has missing weeks" : rewind ? "Made only with data up to that date" : "Scores: weekly since 2014, each fitted on earlier data", gaps ? cBad : cDim)
+
+// ---------- Alerts ----------
+bool crossLvl = ta.cross(close, userLvl)
+// the two band alerts use the past forecast chosen in the settings; they stay silent when it is Off
+alertcondition(barstate.isconfirmed and close < btLo, "Close below the past 80% band", "BTC weekly close is below the 80% band forecast earlier")
+alertcondition(barstate.isconfirmed and close > btHi, "Close above the past 80% band", "BTC weekly close is above the 80% band forecast earlier")
+alertcondition(barstate.isconfirmed and crossLvl, "Weekly close crosses your level", "BTC weekly close crossed your level")

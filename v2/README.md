@@ -1,5 +1,9 @@
 # v2: supply regression, anchored forecast, walk-forward validation
 
+> **Superseded by [v3](../v3).** Two corrections to this page, explained in [`v3/README.md`](../v3/README.md), section 4:
+> the errors quoted for forecasts since 2020 are flattered by parameter tuning, and the last data row (2026-12-08, 46,348)
+> is an intraday price; that day closed near 47,298. The text and results below are left as published.
+
 v2 replaces the v1 power-law trend with a regression of price on **circulating supply**, turns the
 trend into a **forecast that starts from the current price**, and validates everything
 **walk-forward** (each forecast uses only data that existed on the day it was made).

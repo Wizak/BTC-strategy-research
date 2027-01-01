@@ -4,8 +4,16 @@ Long-term Bitcoin price models, a DCA strategy calculator and a TradingView indi
 
 | Version | Idea | Start here |
 |---|---|---|
+| **[v3](./v3)** (January 2027) | Self-fitting weekly forecast: five simple forecasters weighted by their own past accuracy, bands and chances from past errors, backtest and rewind on the chart. | [`v3/README.md`](./v3/README.md) · [Pine script](./v3/pine/btc_forecast_v3.pine) |
 | **[v2](./v2)** (December 2026) | Regression on circulating supply in real dollars, forecast anchored to the current price, cycle profile, empirical probability fan. Validated walk-forward. | [`v2/README.md`](./v2/README.md) · [Pine script](./v2/pine/btc_supply_regression_v2.pine) |
 | **[v1](./v1)** (May 2026) | Power-law trend, sigma-zone DCA calculator, harmonic cycle model (M13). | [`v1/README.md`](./v1/README.md) · [live calculator](https://wizak.github.io/BTC-strategy-research/v1/btc_strategy_lab.html) |
+
+## What changed in v3
+
+- **Nothing typed in**: trends, cycle shape, weights, shrinkage and bands are re-estimated every week from earlier weeks.
+- **The chart shows its own backtest**: past forecasts against the price, and a rewind to any date with the outcome.
+- **Accuracy**: a typical miss 25 % smaller than that of "no change" at one year and 46 % at two; no skill up to three months.
+- **v2 figures corrected**: its post-2020 errors were helped by tuning. See [`v3/README.md`](./v3/README.md), section 4.
 
 ## What changed in v2
 
@@ -26,6 +34,9 @@ Long-term Bitcoin price models, a DCA strategy calculator and a TradingView indi
 
 ```
 v1/   calculator (HTML), manual and research report (PDF), original README
+v3/   pine/       TradingView indicator (current)
+      research/   reference model, backtest, robustness, audit of v2
+      results/    script outputs and the forecast log
 v2/   pine/       TradingView indicator
       research/   Python reference model and experiments
       results/    script outputs on data to 2026-12-08
