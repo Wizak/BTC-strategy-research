@@ -1,0 +1,29 @@
+per year, worst fall, Sharpe                 2014-2019           2020-2026           2014-2026        
+hold                                          +42%  -83%  0.83    +31%  -75%  0.76    +36%  -83%  0.79
+RULE: above 20-week average, below +1 sigma   +71%  -36%  1.30    +28%  -34%  0.86    +47%  -36%  1.09
+above 20-week average                         +63%  -72%  1.09    +32%  -47%  0.85    +46%  -72%  0.96
+the same, entry only on above-usual volume    +71%  -67%  1.17    +42%  -41%  1.05    +55%  -67%  1.09
+below +1 sigma                                +42%  -68%  0.86    +33%  -68%  0.81    +37%  -68%  0.83
+RSI 14: buy under 30, sell over 70            +12%  -46%  0.52     -1%  -46%  0.11     +5%  -46%  0.30
+RSI 14 above 50                               +46%  -78%  0.90    +45%  -48%  1.04    +46%  -78%  0.94
+short below the average                        -7%  -68%  0.08    -13%  -75% -0.18    -10%  -87% -0.04
+short below the average unless cheap          -11%  -71% -0.18     -0%  -46%  0.11     -5%  -73% -0.05
+rule with 2x leverage                        +131%  -64%  1.30    +45%  -61%  0.86    +80%  -65%  1.09
+rule with 3x leverage                        +137%  -85%  1.30    +44%  -82%  0.86    +81%  -86%  1.09
+
+Sensitivity, 2014-2026: per year, worst fall, Sharpe
+average      below +0.5 sigma    below +1.0 sigma    below +1.5 sigma    any price        
+10 weeks      +37%  -43%  1.04    +37%  -48%  0.98    +49%  -48%  1.11    +46%  -67%  1.01
+15 weeks      +32%  -44%  0.93    +38%  -46%  0.97    +42%  -52%  0.98    +40%  -71%  0.90
+20 weeks      +41%  -36%  1.06    +47%  -36%  1.09    +48%  -54%  1.04    +46%  -72%  0.96
+25 weeks      +42%  -40%  1.10    +45%  -40%  1.06    +45%  -51%  1.00    +43%  -67%  0.92
+30 weeks      +42%  -41%  1.10    +43%  -50%  1.04    +45%  -61%  0.98    +42%  -64%  0.91
+40 weeks      +44%  -46%  1.12    +46%  -53%  1.06    +48%  -63%  1.01    +45%  -67%  0.94
+50 weeks      +46%  -50%  1.16    +50%  -50%  1.10    +51%  -50%  1.05    +49%  -65%  0.98
+
+Closed trades 23, won 43%, average win +149%, average loss -11%, longest losing run 3
+Year: rule / hold  2014 -21/-65  2015 +50/+33  2016 +98/+112  2017 +535/+1454  2018 -15/-73  2019 +103/+93  2020 +177/+258  2021 +60/+92  2022 -30/-67  2023 +50/+151  2024 +68/+121  2025 -4/-6  2026 -21/-44
+
+Shuffled histories (400): Sharpe of the rule minus Sharpe of holding
+   real +0.30   shuffled median -0.22, 95th percentile +0.04, p = 0.002
+   against the best of 16 versions on every shuffled history: median -0.04, 95th percentile +0.19, p = 0.012
