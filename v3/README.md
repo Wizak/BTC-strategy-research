@@ -121,8 +121,8 @@ Price channels watched on 4-hour closes, with their own scale on every chart: 5 
 
 The indicator counts waves by rule, at the scale of the chart (swings of 13, 28 and 65 %): impulses, contracting and expanding diagonals,
 zigzags, regular, expanded and running flats, triangles, double and triple threes (W-X-Y-X-Z). Swing points never move; letters can change
-while a pattern grows (the C of a first three becomes W). Targets are the usual Fibonacci lengths. Waves inside waves, and wave 4 as a
-triangle of the same scale, are not counted.
+while a pattern grows (the C of a first three becomes W). On 1D and 1W the larger waves of the next chart are drawn too, in yellow and brackets. Targets are the usual Fibonacci lengths. The two degrees are
+counted apart: whether the small waves inside a large one have the right form is not checked.
 
 They are shown for information and **do not enter the signal**, because on history they did not improve it
 (`results/15_timeframes_and_waves.txt`):
