@@ -1,0 +1,23 @@
+1. Chance that the price is higher after h weeks.  said -> happened (statements), %
+   4 w  Brier 0.250, past frequency 0.249   45->51 (150)  55->59 (124)
+  13 w  Brier 0.222, past frequency 0.246   43->46 (139)  59->66 (110)  74->88 (17)  98->100 (14)
+  26 w  Brier 0.151, past frequency 0.243   39->28 (103)  59->80 (51)  77->89 (64)  92->98 (47)
+  52 w  Brier 0.134, past frequency 0.236   24->4 (24)  41->31 (39)  58->71 (70)  77->80 (45)  93->96 (83)
+ 104 w  Brier 0.100, past frequency 0.167   42->41 (39)  58->55 (33)  79->94 (33)  95->98 (124)
+ all    25->18 (38)  43->42 (470)  57->66 (388)  77->87 (164)  90->95 (132)  99->100 (141)
+
+2. Target levels: lowest / highest weekly close within h weeks.  stated chance -> share that got there, %
+  26 w  down 10->9  25->26  50->46  75->72    up 10->11  25->19  50->56  75->82    n=274
+  52 w  down 10->3  25->24  50->50  75->72    up 10->10  25->21  50->42  75->83    n=261
+ 104 w  down 10->2  25->11  50->43  75->74    up 10->20  25->21  50->40  75->86    n=235
+
+3. "The low is in": no weekly close below the 52-week low for the next h weeks, asked 30 % or more below the record
+  26 w  Brier 0.070, always the average 0.194   19->18 (33)  36->35 (17)  98->99 (99)
+  52 w  Brier 0.067, always the average 0.166   20->16 (31)  38->64 (11)  80->100 (20)  96->100 (83)
+
+4. Cheapness: deviation from the trend in sigma of its own past, and the change one year later
+   -9..-1 sigma  weeks  75 in 2 separate periods  median change +128%  higher in 100%
+   -1..+0 sigma  weeks 242 in 5 separate periods  median change +144%  higher in 93%
+   +0..+1 sigma  weeks 248 in 5 separate periods  median change -13%  higher in 44%
+   +1..+9 sigma  weeks  61 in 3 separate periods  median change -59%  higher in 16%
+   now -1.04 sigma; cheaper in 11% of past weeks

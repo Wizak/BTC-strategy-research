@@ -1,0 +1,44 @@
+
+RSI 14
+      0 - 30     211 days    7d:  +1.8%, up 55%  28d:  +1.4%, up 55%  91d: +12.8%, up 57%
+     30 - 40     681 days    7d:  -0.3%, up 50%  28d:  -0.7%, up 50%  91d:  +6.4%, up 51%
+     40 - 50    1320 days    7d:  -0.1%, up 49%  28d:  +2.9%, up 55%  91d: +12.4%, up 53%
+     50 - 60    1219 days    7d:  +0.8%, up 51%  28d:  +4.3%, up 50%  91d: +19.7%, up 53%
+     60 - 70     766 days    7d:  +2.0%, up 56%  28d:  +7.8%, up 54%  91d: +22.8%, up 57%
+     70 - 101    550 days    7d:  +4.3%, up 63%  28d: +11.8%, up 71%  91d: +39.8%, up 74%
+   all days     4747 days    7d:  +1.0%, up 53%  28d:  +4.5%, up 55%  91d: +18.4%, up 56%
+
+Volume of 7 days in % of its 90-day average
+      0 - 60     463 days    7d:  +0.3%, up 48%  28d:  +3.6%, up 57%  91d:  +8.9%, up 54%
+     60 - 80     973 days    7d:  +1.2%, up 53%  28d:  +3.7%, up 57%  91d: +17.2%, up 55%
+     80 - 100   1011 days    7d:  +0.7%, up 54%  28d:  +2.5%, up 51%  91d: +11.2%, up 48%
+    100 - 130   1015 days    7d:  +0.5%, up 52%  28d:  +4.6%, up 50%  91d: +16.6%, up 55%
+    130 - 180    728 days    7d:  +1.9%, up 56%  28d:  +8.2%, up 62%  91d: +35.0%, up 66%
+    180 -        336 days    7d:  +3.5%, up 58%  28d: +10.8%, up 60%  91d: +31.7%, up 65%
+   all days     4526 days    7d:  +1.1%, up 53%  28d:  +4.9%, up 55%  91d: +18.8%, up 56%
+
+Week and volume together
+   up 3%+, volume above 130%     546 days    7d:  +3.5%, up 57%  28d: +11.7%, up 67%  91d: +35.0%, up 69%
+   up 3%+, volume below 100%     650 days    7d:  +1.1%, up 50%  28d:  +4.1%, up 51%  91d: +19.3%, up 50%
+   down 3%+, volume above 130%   317 days    7d:  +1.4%, up 54%  28d:  +6.2%, up 56%  91d: +26.6%, up 59%
+   down 3%+, volume below 100%   679 days    7d:  +0.6%, up 52%  28d:  +2.2%, up 53%  91d:  +6.0%, up 49%
+
+Correlation of RSI with the distance to the 50-day average: 0.87
+
+Divergences: average move after the signal, share of moves up, p
+   RSI, daily           bullish divergence      31    7d:  +1.5%  61% p=0.40   28d:  -0.8%  55% p=0.93   91d: +14.3%  58% p=0.64
+   RSI, daily           bullish no divergence  118    7d:  -0.5%  41% p=0.97   28d:  +2.1%  48% p=0.92   91d: +14.3%  57% p=0.86
+   RSI, daily           bearish divergence      42    7d:  +0.6%  40% p=0.37   28d:  +5.4%  48% p=0.61   91d: +26.1%  62% p=0.82
+   RSI, daily           bearish no divergence  121    7d:  +0.4%  56% p=0.19   28d:  +3.7%  50% p=0.31   91d: +18.8%  53% p=0.56
+   MACD, daily          bullish divergence      18    7d:  +0.0%  56% p=0.69   28d:  +2.7%  56% p=0.61   91d: +23.9%  56% p=0.29
+   MACD, daily          bullish no divergence   66    7d:  -0.1%  53% p=0.85   28d:  +3.3%  63% p=0.69   91d:  +8.6%  55% p=0.94
+   MACD, daily          bearish divergence      29    7d:  -0.2%  48% p=0.23   28d:  +1.6%  52% p=0.24   91d: +18.3%  59% p=0.48
+   MACD, daily          bearish no divergence   67    7d:  +2.0%  54% p=0.80   28d:  +6.3%  52% p=0.80   91d: +23.1%  58% p=0.86
+   volume (OBV), daily  bullish divergence      29    7d:  +1.7%  55% p=0.34   28d: +10.4%  69% p=0.07   91d: +26.3%  59% p=0.18
+   volume (OBV), daily  bullish no divergence  105    7d:  +0.1%  48% p=0.88   28d:  -1.4%  47% p=0.99   91d:  +9.3%  52% p=0.97
+   volume (OBV), daily  bearish divergence      28    7d:  +0.5%  43% p=0.39   28d:  +4.9%  46% p=0.59   91d: +17.0%  57% p=0.48
+   volume (OBV), daily  bearish no divergence  119    7d:  +1.0%  51% p=0.51   28d:  +6.3%  52% p=0.87   91d: +24.6%  57% p=0.94
+   RSI, weekly          bullish divergence       2    7d:  -1.3%   0% p=0.65   28d:  +7.3%  50% p=0.36   91d:  +8.9%  50% p=0.52
+   RSI, weekly          bullish no divergence   14    7d:  +1.3%  57% p=0.45   28d:  +9.0%  71% p=0.20   91d:  +5.7%  43% p=0.85
+   RSI, weekly          bearish divergence       9    7d:  -0.3%  33% p=0.33   28d:  +7.9%  44% p=0.71   91d: +36.0%  67% p=0.84
+   RSI, weekly          bearish no divergence   17    7d:  +3.7%  59% p=0.88   28d:  +7.7%  71% p=0.74   91d: +31.1%  62% p=0.87
