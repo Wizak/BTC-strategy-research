@@ -191,6 +191,26 @@ class Model:
         sim = 0.5 * (f[1:] + f[:-1]) + ext * self.vol[i]
         return float(np.mean((sim <= level).any(1) if below else (sim >= level).any(1)))
 
+    def chance_up(self, i, h):
+        """Chance that the close h weeks after week i is higher than at week i."""
+        return float(np.mean(self.F[list(KNOTS).index(h), i] + self.errors(h, i) * self.vol[i] > self.y[i]))
+
+    def targets(self, i, h, q):
+        """Levels (log10) that the lowest / highest weekly close within h weeks reaches with chance q."""
+        k = list(KNOTS).index(h) + 1
+        f = np.r_[self.y[i], self.F[:k, i]]
+        mid, past = 0.5 * (f[1:] + f[:-1]), slice(self.start, i - h + 1)
+        lo, hi = self.extremes()
+        mn, mx = (mid + lo[past, :k] * self.vol[i]).min(1), (mid + hi[past, :k] * self.vol[i]).max(1)
+        return np.quantile(mn, q), np.quantile(mx, 1 - np.asarray(q))
+
+    def cheapness(self):
+        """Deviation from the trend known at each week, in sigma of its own past."""
+        z, dev = np.full(self.n, np.nan), self.y - self.trend
+        for i in range(self.start + 52, self.n):
+            z[i] = dev[i] / dev[self.start:i + 1].std()
+        return z
+
 
 def rmse(e):
     return float(np.sqrt(np.mean(np.square(e))))
