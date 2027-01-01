@@ -1,0 +1,57 @@
+weekly closes 2010-07-18 .. 2026-12-27 (859)
+
+1. RMSE, log10 units (0.30 = a factor of 2)
+weeks ahead                     4     13     26     52    104
+v3, origins 2014-2026       0.089  0.172  0.233  0.317  0.339
+   no change                0.088  0.174  0.265  0.421  0.628
+   4-year drift             0.092  0.190  0.302  0.496  0.724
+v3, origins 2014-2019       0.101  0.196  0.278  0.404  0.438
+   no change                0.098  0.193  0.297  0.470  0.764
+   4-year drift             0.107  0.227  0.376  0.620  0.873
+v3, origins 2020-2026       0.078  0.147  0.183  0.196  0.151
+   no change                0.078  0.155  0.232  0.366  0.410
+   4-year drift             0.077  0.148  0.213  0.329  0.488
+
+2. Skill = 1 - MSE / MSE of the naive forecast, with a 90% block-bootstrap interval
+  4 w 2014+  vs no change -0.03 [-0.06, +0.01]  vs drift +0.06 [-0.04, +0.12]  direction 52% (always up 54%)  non-overlapping 168
+  4 w 2020+  vs no change +0.01 [-0.02, +0.04]  vs drift -0.02 [-0.11, +0.05]  direction 55% (always up 53%)  non-overlapping 90
+ 13 w 2014+  vs no change +0.02 [-0.13, +0.16]  vs drift +0.18 [-0.03, +0.30]  direction 65% (always up 56%)  non-overlapping 51
+ 13 w 2020+  vs no change +0.09 [+0.01, +0.19]  vs drift +0.01 [-0.20, +0.19]  direction 70% (always up 56%)  non-overlapping 27
+ 26 w 2014+  vs no change +0.22 [-0.10, +0.45]  vs drift +0.41 [+0.17, +0.50]  direction 77% (always up 61%)  non-overlapping 25
+ 26 w 2020+  vs no change +0.38 [+0.29, +0.47]  vs drift +0.26 [-0.00, +0.54]  direction 83% (always up 64%)  non-overlapping 13
+ 52 w 2014+  vs no change +0.43 [+0.13, +0.73]  vs drift +0.59 [+0.33, +0.67]  direction 80% (always up 67%)  non-overlapping 12
+ 52 w 2020+  vs no change +0.71 [+0.56, +0.76]  vs drift +0.64 [+0.28, +0.81]  direction 87% (always up 59%)  non-overlapping 6
+104 w 2014+  vs no change +0.71 [+0.67, +0.89]  vs drift +0.78 [+0.48, +0.87]  direction 89% (always up 80%)  non-overlapping 5
+104 w 2020+  vs no change +0.86 [+0.76, +0.90]  vs drift +0.90 [+0.73, +0.95]  direction 89% (always up 70%)  non-overlapping 2
+
+3. Bands given in advance: share of outcomes inside (ideal 50 / 80 / 90)
+  4 w  all 46 / 75 / 87   2020+ 47 / 75 / 88   n=674
+ 13 w  all 48 / 80 / 89   2020+ 50 / 83 / 89   n=665
+ 26 w  all 52 / 78 / 85   2020+ 55 / 85 / 91   n=652
+ 52 w  all 55 / 82 / 88   2020+ 56 / 94 / 100   n=626
+104 w  all 57 / 79 / 80   2020+ 75 / 99 / 100   n=536
+
+4. Chances: some weekly close within h weeks beyond a level (-15/-30/-45 %, +20/+50/+100 %)
+Brier score: model 0.152, past frequency of the same move 0.203, always 50% 0.250   n=6306
+   said   1%  happened   3%   n=799
+   said  10%  happened  10%   n=581
+   said  23%  happened  23%   n=1065
+   said  40%  happened  38%   n=1420
+   said  59%  happened  59%   n=1278
+   said  77%  happened  90%   n=677
+   said  89%  happened 100%   n=300
+   said 100%  happened 100%   n=186
+
+5. Forecasts made in each year, 52 weeks ahead: RMSE of v3 / no change, mean error (+ = price ended higher)
+   2014  0.741 / 0.326  -0.735
+   2015  0.318 / 0.324  -0.299
+   2016  0.312 / 0.733  +0.160
+   2017  0.405 / 0.658  +0.293
+   2018  0.191 / 0.278  +0.050
+   2019  0.171 / 0.249  -0.057
+   2020  0.301 / 0.670  +0.262
+   2021  0.202 / 0.306  -0.193
+   2022  0.097 / 0.223  -0.011
+   2023  0.225 / 0.359  +0.210
+   2024  0.125 / 0.228  -0.041
+   2025  0.152 / 0.173  -0.120
