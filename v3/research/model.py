@@ -281,6 +281,7 @@ def daily_signal(m, dates, close, h=26, band_in=BAND, band_out=BAND, short=False
 
 
 WINDOWS = (10, 20, 30, 40, 50, 60)                           # days
+SCALES = {'1D': (5, 8, 11, 14, 17, 20), '1W': WINDOWS, '1M': (180, 252, 324, 396, 468, 540)}      # channels of the signal per chart
 
 
 def channel(c, n, on, off):
@@ -311,7 +312,8 @@ def breakout_signal(m, close, times, h=26, windows=WINDOWS, limit=1.0, slack=BAN
     BUY while at least half of the six channels are long. A channel opens only when the h-week forecast of the last weekly close
     points up and the price is below `limit` sigma of the trend, and closes at its stop, above the limit, or when the forecast has
     turned down by more than `slack` of the weekly volatility. Strong: volatility of 30 days at least 14 % below that of 180 days.
-    SHORT: the mirror image with the three fastest channels and a forecast that points down.
+    SHORT: the mirror image on the three fastest channels. They open at the lowest close while the market is bearish (price below
+    its 200-day average, or a forecast that points down) and not very cheap, and close at their stop or below -`limit` sigma.
     """
     c = np.asarray(close, float)
     end = np.array([np.datetime64(d) for d in m.dates]) + np.timedelta64(1, 'D')
@@ -324,7 +326,10 @@ def breakout_signal(m, close, times, h=26, windows=WINDOWS, limit=1.0, slack=BAN
     f, vol, sd = at(f), at(m.vol), at(sd)
     z = np.where(sd > 0, (np.log10(c) - at(m.trend)) / np.where(sd > 0, sd, 1), 0.)
     buy = np.mean([channel(c, n * bars, (f > 0) & (z < limit), (z >= limit) | (f <= -slack * vol)) for n in windows], 0) >= .5
-    down = np.mean([channel(1 / c, n * bars, f < 0, f >= slack * vol) for n in windows[:3]], 0) >= .5
+    total = np.cumsum(np.r_[0, c])
+    mean = np.r_[np.full(200 * bars - 1, np.nan), (total[200 * bars:] - total[:-200 * bars]) / (200 * bars)][:len(c)]
+    bear = (f < 0) | (c < mean)
+    down = np.mean([channel(1 / c, n * bars, bear & (z > -limit), z <= -limit) for n in windows[:3]], 0) >= .5
     r = np.diff(np.log(c), prepend=np.nan)
     sq, one = np.cumsum(np.nan_to_num(r) ** 2), np.cumsum(np.nan_to_num(r))
 
@@ -335,3 +340,57 @@ def breakout_signal(m, close, times, h=26, windows=WINDOWS, limit=1.0, slack=BAN
     with np.errstate(all='ignore'):
         strong = np.log(sigma(30 * bars) / sigma(180 * bars)) < -.15
     return buy, strong, down & ~buy
+
+
+def swings(x, th):
+    """Swing points of log closes, each known from the close that reverses by th: (+1 high or -1 low, bar, value, bar that confirms it)."""
+    P, hi, lo, d = [], 0, 0, 0
+    for i in range(1, len(x)):
+        if d >= 0 and x[i] > x[hi]:
+            hi = i
+        if d <= 0 and x[i] < x[lo]:
+            lo = i
+        if d >= 0 and x[hi] - x[i] >= th:
+            P.append((1, hi, x[hi], i))
+            d, lo = -1, i
+        elif d <= 0 and x[i] - x[lo] >= th:
+            P.append((-1, lo, x[lo], i))
+            d, hi = 1, i
+    return P
+
+
+def count_waves(P):
+    """Elliott count at every swing point: (n, s). n = 2..5: waves 1 to n of an impulse in direction s are complete; 'B', 'C': that
+    wave of the correction after five waves runs; 0: no valid count. The longest valid count wins."""
+    v, o = [p[2] for p in P], []
+    for k in range(len(P)):
+        got = (0, 0)
+        for n in (5, 4, 3, 2):
+            s = P[k][0] if n % 2 else -P[k][0]
+            if k < n:
+                continue
+            w = [s * y for y in v[k - n:k + 1]]
+            if w[2] > w[0] and (n < 3 or w[3] > w[1]) and (n < 4 or w[4] > w[1]) and (n < 5 or (w[5] > w[3] and w[3] - w[2] >= min(w[1] - w[0], w[5] - w[4]))):
+                got = (n, s)
+                break
+        if got[0] != 5 and k and o[k - 1][0] == 5:
+            got = ('B', o[k - 1][1])
+        elif got[0] != 5 and k > 1 and o[k - 1][0] == 'B' and o[k - 1][1] * (v[k] - v[k - 2]) < 0:
+            got = ('C', o[k - 1][1])
+        o.append(got)
+    return o
+
+
+def wave_plan(v, k, n, s):
+    """Target, level that cancels the count, and direction of the wave that runs. Usual Fibonacci lengths, in log price."""
+    if n == 2:                                                       # wave 3 is 1.618 of wave 1
+        return v[k] + 1.618 * (v[k - 1] - v[k - 2]), v[k - 2], s
+    if n == 3:                                                       # wave 4 takes back 0.382 of wave 3
+        return v[k] - .382 * (v[k] - v[k - 1]), v[k], -s
+    if n == 4:                                                       # wave 5 equals wave 1
+        return v[k] + v[k - 3] - v[k - 4], v[k - 3], s
+    if n == 5:                                                       # the correction takes back 0.382 of the five waves
+        return v[k] - .382 * (v[k] - v[k - 5]), v[k], -s
+    if n == 'B':                                                     # B takes back half of A
+        return v[k] + .5 * (v[k - 1] - v[k]), v[k], s
+    return v[k] - (v[k - 2] - v[k - 1]), v[k - 2], -s                # C equals A
