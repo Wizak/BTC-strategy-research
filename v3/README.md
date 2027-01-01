@@ -1,4 +1,4 @@
-# v3: a self-fitting forecast with its backtest on the chart
+# v3: a self-fitting forecast and trade signal with their backtest on the chart
 
 v3 replaces hand-set numbers with quantities that the indicator estimates itself, week by week, from the weeks before.
 There are no random candles, no manual scenario and no start price to type in.
@@ -11,9 +11,14 @@ There are no random candles, no manual scenario and no start price to type in.
 | [`results/`](./results) | Output of every script, data to 2026-12-27 |
 | [`results/forecast_log.csv`](./results/forecast_log.csv) | Forecasts written down before the outcome exists |
 
+![v3.1 on 1 January 2027](./preview.png)
+
+*Version 3.1: the trade signal with past entries, exits and results, the forecast cloud, and how far the price can go within 12
+months. Drawn from the indicator's own output outside TradingView.*
+
 ![v3 rewound to November 2025](./preview_rewind.png)
 
-*The indicator rewound to the week that closed on 2 November 2025, drawn from its own output outside TradingView. Everything in blue uses data up to that date.*
+*Version 3.0 rewound to the week that closed on 2 November 2025, drawn from its own output outside TradingView. Everything in blue uses data up to that date.*
 
 ## 1. Method
 
@@ -60,6 +65,30 @@ Chances of reaching a level, 6306 past statements: Brier score 0.152, against 0.
 |---|---|---|---|---|---|---|---|
 | Happened | 3 % | 10 % | 23 % | 38 % | 59 % | 90 % | 100 % |
 
+Plain-language numbers of the table (`results/07_signals.txt`), stated from 2016 on and compared with what followed:
+
+- *Chance to rise*: all horizons together, 25 % -> 18 % rose; 43 % -> 42 %; 57 % -> 66 %; 77 % -> 87 %; 90 % -> 95 %.
+- *Within 12 months it can go*: levels given a 50 / 25 / 10 % chance were reached in 50 / 24 / 3 % of cases below and 42 / 21 / 10 % above.
+- *Cheap or expensive*: below -1 sigma the price was higher a year later in all 75 weeks, but these are only two separate periods. Above
+  +1 sigma it was higher in 16 % of 61 weeks, three periods.
+
+### Trade signal
+
+Long after a weekly close above the 20-week average while the price is below +1 sigma of the model's trend; otherwise out
+(`results/08_trading_rule.txt`; weekly closes, 0.1 % per trade).
+
+| | 2014-2019 | 2020-2026 | 2014-2026 |
+|---|---|---|---|
+| Rule: per year, worst fall, Sharpe | +71 %, -36 %, 1.30 | +28 %, -34 %, 0.86 | +47 %, -36 %, 1.09 |
+| Holding | +42 %, -83 %, 0.83 | +31 %, -75 %, 0.76 | +36 %, -83 %, 0.79 |
+
+- 23 closed trades, 43 % won, average win +149 %, average loss -11 %. Most trades lose a little; a few pay for everything. The rule lags
+  holding in the strongest years (2017, 2020, 2021, 2023, 2024) and loses far less in the bad ones (2014, 2018, 2022, 2026).
+- All 28 variants with averages of 10 to 50 weeks and limits of +0.5 sigma and up beat holding on Sharpe ratio.
+- On 400 shuffled histories without trends the same advantage appears with p = 0.002; against the best of 16 variants, p = 0.012.
+- RSI 14 (buy under 30, sell over 70): +5 % a year. Shorting below the average: loses in most versions. Leverage of 2 raises the
+  worst fall to -65 %. Entering only on above-usual volume helps slightly and is not used, because volume differs between symbols.
+
 ## 3. Is it an accident of the design?
 
 `results/02_robustness.txt`, RMSE at 52 weeks, v3 = 0.317:
@@ -97,6 +126,7 @@ Also fixed in v3:
 | Scenario candles: one random path that reads as a forecast, including its "bottom" | Removed |
 | Scenario B (32,000 in 91 days, 45 %) typed in by hand, outside v2's own 90 % band | Chance of any level, from past errors |
 | Start price and date typed in; stale after a 5 % move | Follows the live price |
+| No trade signal | Entry and exit rule with its record on the chart |
 | Trend and levels fitted on the full history, so past touches look better than they were | Trend as known at each bar |
 | Fan held flat after two years while the forecast ran for years | Nothing drawn beyond 104 tested weeks |
 | 2.7 % inflation and 1.5 % lost coins assumed forever | Not used |
@@ -107,10 +137,12 @@ Also fixed in v3:
 
 1. TradingView, `CRYPTO:BTCUSD`, `INDEX:BTCUSD` or `BITSTAMP:BTCUSD`, ordinary candles, timeframe 1W, log scale.
 2. Pine Editor: paste the script, *Add to chart*.
-3. Blue: the current forecast with its 50 % and 80 % bands. Orange: what was forecast for that week 12 months earlier
-   (3, 6, 12 or 24 in the settings). Grey, red, green: trend and sigma levels as known at each bar.
-4. *Rewind* redraws the forecast as of any past date and lists what happened next.
-5. *Your level* gives the chance that a weekly close gets there within 6 and 12 months.
+3. First line of the table: the signal and the level that changes it. Green *LONG* labels are past entries; labels with a percentage are
+   exits and their results. The 20-week average is green while long.
+4. Blue: the forecast; the outlined cloud is the 80 % range. Dashed lines: levels with a 50, 25 and 10 % chance within 12 months.
+   Orange: what was forecast for that week 12 months earlier. Grey, red, green: trend, +1 and -1 sigma as known at each bar.
+5. *Rewind* redraws the forecast as of any past date and lists what happened next.
+6. *Your level* gives the chance that a weekly close gets there within 6 and 12 months.
 
 Past drawings do not repaint. The last, unfinished bar moves with the price.
 
@@ -121,6 +153,8 @@ Past drawings do not repaint. The last, unfinished bar moves with the price.
   `04_forecast.py` from time to time and compare.
 - Chances near 0 or 100 % are less certain than they look. The indicator prints "<7 %" instead of 0 % at one year, because about
   14 independent windows cannot support more.
+- The trade signal assumes execution at the weekly close and ignores funding, taxes and interest on cash. Several other rules were looked at
+  before it was chosen.
 - The model sees price, time and supply. It does not see rates, flows, regulation or breaks in cryptography.
 - Checked on 1 January 2027: compiles and runs on TradingView (`CRYPTO:BTCUSD`, free plan, about 1.3 s per recalculation).
   Its numbers there differ from the Python reference by up to about 1 % because the price feeds differ.
@@ -135,6 +169,8 @@ python 02_robustness.py
 python 03_v2_audit.py     # needs v2/data: run ../../v2/research/fetch_data.py first
 python 05_synthetic_markets.py
 python 06_tournament.py   # also needs scikit-learn
+python 07_signals.py
+python 08_trading_rule.py
 python 04_forecast.py     # prints the forecast and appends it to the log
 ```
 
