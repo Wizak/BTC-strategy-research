@@ -209,7 +209,7 @@ Also fixed in v3:
 1. TradingView, `CRYPTO:BTCUSD`, `INDEX:BTCUSD` or `BITSTAMP:BTCUSD`, ordinary candles, timeframe 1D, 1W or 1M, log scale.
    The forecast is the same on all three; the signal and the waves have the scale of the chart.
 2. Pine Editor: paste the script, *Add to chart*.
-3. First line of the table: the signal, the 4-hour close that changes it, and where that level will be in a week if the price makes no new
+3. The first setting shows the full table, only its signal line, or hides it. First line of the table: the signal, the 4-hour close that changes it, and where that level will be in a week if the price makes no new
    high. Labels: past *BUY*, *SELL*, *SHORT* and *CLOSE* (on 1D the close of a short has no word, only price and result) with the price and the result; a star marks a BUY from a calm market. The stepped line is the level
    itself: the stop after BUY (green) or SHORT (purple), the breakout level while out (grey, faint while the forecast points down). Green background: below
    -1 sigma, very cheap.

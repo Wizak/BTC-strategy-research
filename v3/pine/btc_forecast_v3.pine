@@ -24,6 +24,11 @@
 indicator("BTC Forecast v3.5", "BTC v3.5", overlay = true, behind_chart = false, max_polylines_count = 30, max_labels_count = 500, max_lines_count = 50)
 
 // ---------- Inputs ----------
+string G0 = "Table"
+string tblMode  = input.string("Full", "Show", options = ["Full", "Signal only", "Hidden"], group = G0)
+string tblPos   = input.string("Bottom right", "Place and size", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle left"], inline = "t", group = G0)
+string tblSize  = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "t", group = G0)
+
 string G1 = "Forecast"
 bool   showPath = input.bool(true, "Forecast line", group = G1)
 bool   showFan  = input.bool(true, "Cloud of likely prices (30% to 90%, edge = 80%)", group = G1)
@@ -52,9 +57,6 @@ color  colF     = input.color(#4dd0e1, "Forecast", inline = "c", group = G4)
 color  colB     = input.color(#ffb74d, "Past forecasts", inline = "c", group = G4)
 color  colT     = input.color(#9e9e9e, "Trend", inline = "c", group = G4)
 bool   showScore = input.bool(false, "Backtest scores (second table)", group = G4)
-bool   showTbl  = input.bool(true, "Table", inline = "t", group = G4)
-string tblPos   = input.string("Bottom right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle left"], inline = "t", group = G4)
-string tblSize  = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "t", group = G4)
 string lblSize  = input.string("Normal", "Labels on the chart", options = ["Small", "Normal", "Large"], group = G4)
 bool   useShort = input.bool(true, "SHORT in bear markets (off: only BUY and SELL)", group = G5)
 string LZ = lblSize == "Small" ? size.small : lblSize == "Large" ? size.large : size.normal
@@ -1248,25 +1250,29 @@ string tp = switch tblPos
     "Bottom left" => position.bottom_left
     "Middle left" => position.middle_left
     => position.bottom_right
+bool tblAll = tblMode == "Full"
 string tz = tblSize == "Tiny" ? size.tiny : tblSize == "Normal" ? size.normal : size.small
-var table tb = table.new(tp, 5, 18, bgcolor = #131722, border_width = 1, border_color = color.new(color.gray, 85), frame_width = 1, frame_color = color.new(color.gray, 70))
+var table tb = table.new(tp, 5, tblAll ? 18 : 1, bgcolor = #131722, border_width = 1, border_color = color.new(color.gray, 85), frame_width = 1, frame_color = color.new(color.gray, 70))
 var table ts = table.new(tp == position.top_right ? position.bottom_right : position.top_right, 4, 7, bgcolor = color.new(#131722, 8), border_width = 1, border_color = color.new(color.gray, 85))
-if barstate.isfirst
+if barstate.isfirst and tblMode != "Hidden"
     table.merge_cells(tb, 0, 0, 4, 0)
-    table.merge_cells(tb, 0, 1, 4, 1)
-    table.merge_cells(tb, 0, 2, 4, 2)
-    table.merge_cells(tb, 0, 3, 4, 3)
-    table.merge_cells(tb, 0, 16, 4, 16)
+    if tblAll
+        table.merge_cells(tb, 0, 1, 4, 1)
+        table.merge_cells(tb, 0, 2, 4, 2)
+        table.merge_cells(tb, 0, 3, 4, 3)
+        table.merge_cells(tb, 0, 16, 4, 16)
 
 f_cell(int c, int r, string txt, color col, string tip = "") =>
-    table.cell(tb, c, r + 3, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
+    if tblAll
+        table.cell(tb, c, r + 3, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
 // rows 0 to 2, above the forecast: the trade signal and its record
 f_rec(int n, int w, float a, float b) => str.tostring(n) + " (" + str.tostring(100.0 * w / math.max(1, n), "0") + "% won, +" + str.tostring(100 * a / math.max(1, w), "0") + "% / " + str.tostring(100 * b / math.max(1, n - w), "0") + "%)"
 f_later(float now) =>
     float w1 = f_flip(42)
     na(w1) or w1 > now * 0.99 ? " or above" : " or above (in a week " + f_num(w1) + ")"
 f_signal(int r, string txt, color col, string tip) =>
-    table.cell(tb, 0, r, txt, text_color = col, text_size = r == 0 and tblSize != "Tiny" ? size.normal : tz, text_halign = text.align_left, bgcolor = r == 0 ? color.new(col, 80) : #131722, tooltip = tip)
+    if tblAll or r == 0
+        table.cell(tb, 0, r, txt, text_color = col, text_size = r == 0 and tblSize != "Tiny" ? size.normal : tz, text_halign = text.align_left, bgcolor = r == 0 ? color.new(col, 80) : #131722, tooltip = tip)
 f_score(int c, int r, string txt, color col, string tip = "") =>
     table.cell(ts, c, r, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
 
@@ -1275,11 +1281,11 @@ color cDim = #787b86
 color cGood = #26a69a
 color cBad = #ef5350
 color cMid = #ffb74d
-if barstate.islast and showTbl
+if barstate.islast and tblMode != "Hidden"
     if not tfOk
-        f_cell(0, 0, "BTC Forecast works on the 1D, 1W and 1M charts. Switch the timeframe to one of them.", color.orange)
+        f_signal(0, "BTC Forecast works on the 1D, 1W and 1M charts. Switch the timeframe to one of them.", color.orange, "")
     else if not symOk or not ck.ok or ck.lost
-        f_cell(0, 0, "Use ordinary candles of a BTC/USD symbol with history from 2011: CRYPTO:BTCUSD, INDEX:BTCUSD, BITSTAMP:BTCUSD.", color.orange)
+        f_signal(0, "Use ordinary candles of a BTC/USD symbol with history from 2011: CRYPTO:BTCUSD, INDEX:BTCUSD, BITSTAMP:BTCUSD.", color.orange, "")
     else if R >= 0
         Rec o = array.get(recs, R)
         int iR = array.size(aY) - array.size(recs) + R      // the same week in the price array
