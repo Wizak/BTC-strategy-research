@@ -11,9 +11,8 @@ Long-term Bitcoin price models, a DCA strategy calculator and a TradingView indi
 ## What changed in v3
 
 - **Nothing typed in**: trends, cycle shape, weights, shrinkage and bands are re-estimated every week from earlier weeks.
-- **BUY and SELL signal**: in above the 20-week average unless the price is very expensive, otherwise in cash. +47 % a year against +36 % for holding, worst
-  fall -36 % against -83 % (2014-2026). Since 2020 it earned slightly less than holding (+28 % against +31 %)
-  with less than half the fall.
+- **BUY and SELL signal**: in when the trend and the 6-month forecast both point up and the price is not very expensive, otherwise in cash.
+  About +48 % a year against +36 % for holding, worst fall -36 % against -83 % (2014-2026); +43 % against +31 % since 2020.
 - **Tested and left out**: RSI, divergences, Bollinger bands, Fibonacci levels, volume, shorts.
 - **The chart shows its own backtest**: past forecasts against the price, and a rewind to any date with the outcome.
 - **Accuracy**: a typical miss 25 % smaller than that of "no change" at one year and 46 % at two; no skill up to three months.
