@@ -106,6 +106,11 @@ Twenty-odd textbook rules with textbook settings on daily closes, 2014-2026 (`re
   of all rules only the 50-day average stays under 5 %. The v3 rule is inside this family, not the best of it: p = 0.003 and 0.117.
 - **Fibonacci levels are not special.** Pullbacks end near 0.236 / 0.382 / 0.5 / 0.618 / 0.786 as often as near random levels (21-35 % against
   26-27 %). Buying at them gives the same edge over chance as buying at the levels between them, +5 points.
+- **RSI carries information, but the opposite of the textbook** (`results/10_rsi_volume_divergence.txt`). 28 days after RSI above 70 the price
+  was 11.8 % higher on average, after RSI under 30 by 1.4 %, after any day by 4.5 %. It has a correlation of 0.87 with the distance to the
+  50-day average, so it repeats the trend signal.
+- **Volume** confirms moves: +11.7 % in the 28 days after a rising week on high volume, +4.1 % on low volume. Weak next to the trend.
+- **Divergences** of RSI, MACD and on-balance volume do not differ from random dates (p = 0.07 to 0.93 over 24 cases).
 
 ## 3. Is it an accident of the design?
 
@@ -190,6 +195,7 @@ python 06_tournament.py   # also needs scikit-learn
 python 07_signals.py
 python 08_trading_rule.py
 python 09_what_works.py
+python 10_rsi_volume_divergence.py
 python 04_forecast.py     # prints the forecast and appends it to the log
 ```
 
