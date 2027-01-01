@@ -278,3 +278,60 @@ def daily_signal(m, dates, close, h=26, band_in=BAND, band_out=BAND, short=False
                 p = -1 if short and (x[t] <= hi if p == -1 else x[t] < lo and f[k] < 0) else 0
         out[t] = p
     return out
+
+
+WINDOWS = (10, 20, 30, 40, 50, 60)                           # days
+
+
+def channel(c, n, on, off):
+    """1 from a close at the highest of n bars while `on`, until a close below the stop or `off`.
+
+    The stop is the middle of the n-bar channel of closes and never moves down."""
+    out, p, s = np.zeros(len(c)), 0, 0.
+    for i in range(n, len(c)):
+        if p == 0 and not on[i]:
+            continue
+        w = c[i - n + 1:i + 1]
+        high = w.max()
+        mid = (high + w.min()) / 2
+        if p == 0:
+            if c[i] >= high:
+                p, s = 1, min(mid, c[i] * .999)
+        elif c[i] < s or off[i]:
+            p = 0
+        else:
+            s = max(s, mid)
+        out[i] = p
+    return out
+
+
+def breakout_signal(m, close, times, h=26, windows=WINDOWS, limit=1.0, slack=BAND, bars=6, gate=True):
+    """The signal of v3.4 at every 4-hour close: (BUY, strong, SHORT).
+
+    BUY while at least half of the six channels are long. A channel opens only when the h-week forecast of the last weekly close
+    points up and the price is below `limit` sigma of the trend, and closes at its stop, above the limit, or when the forecast has
+    turned down by more than `slack` of the weekly volatility. Strong: volatility of 30 days at least 14 % below that of 180 days.
+    SHORT: the mirror image with the three fastest channels and a forecast that points down.
+    """
+    c = np.asarray(close, float)
+    end = np.array([np.datetime64(d) for d in m.dates]) + np.timedelta64(1, 'D')
+    k = np.searchsorted(end, np.asarray(times, 'datetime64[m]'), side='right') - 1
+    dev, sd = m.y - m.trend, np.full(m.n, np.nan)
+    for i in range(m.start + 52, m.n):
+        sd[i] = np.nanstd(dev[:i + 1])
+    f = np.nan_to_num(m.F[list(KNOTS).index(h)] - m.y) if gate else np.ones(m.n)
+    at = lambda x: np.where(k >= 0, np.nan_to_num(x)[np.maximum(k, 0)], 0.)
+    f, vol, sd = at(f), at(m.vol), at(sd)
+    z = np.where(sd > 0, (np.log10(c) - at(m.trend)) / np.where(sd > 0, sd, 1), 0.)
+    buy = np.mean([channel(c, n * bars, (f > 0) & (z < limit), (z >= limit) | (f <= -slack * vol)) for n in windows], 0) >= .5
+    down = np.mean([channel(1 / c, n * bars, f < 0, f >= slack * vol) for n in windows[:3]], 0) >= .5
+    r = np.diff(np.log(c), prepend=np.nan)
+    sq, one = np.cumsum(np.nan_to_num(r) ** 2), np.cumsum(np.nan_to_num(r))
+
+    def sigma(n):
+        o = np.full(len(c), np.nan)
+        o[n:] = np.sqrt((sq[n:] - sq[:-n] - (one[n:] - one[:-n]) ** 2 / n) / (n - 1))
+        return o
+    with np.errstate(all='ignore'):
+        strong = np.log(sigma(30 * bars) / sigma(180 * bars)) < -.15
+    return buy, strong, down & ~buy
