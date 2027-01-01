@@ -47,7 +47,7 @@ int    rewindT  = input.time(timestamp("02 Jan 2023 00:00 +0000"), "Rewind date 
 
 string G3 = "Trend"
 bool   showTr   = input.bool(true, "Trend and sigma levels (as known at each bar)", group = G3)
-bool   showHv   = input.bool(true, "Halvings", group = G3)
+bool   showHv   = input.bool(true, "Halvings", inline = "h", group = G3)
 
 string G6 = "Elliott waves"
 bool   showWave = input.bool(true, "Waves 1-5 and A-B-C (information, not part of the signal)", group = G6)
@@ -59,6 +59,7 @@ color  colT     = input.color(#9e9e9e, "Trend", inline = "c", group = G4)
 bool   showScore = input.bool(false, "Backtest scores (second table)", group = G4)
 string lblSize  = input.string("Normal", "Labels on the chart", options = ["Small", "Normal", "Large"], group = G4)
 bool   useShort = input.bool(true, "SHORT in bear markets (off: only BUY and SELL)", group = G5)
+color  colH     = input.color(#2196f3, "", inline = "h", group = G3)
 string LZ = lblSize == "Small" ? size.small : lblSize == "Large" ? size.large : size.normal
 
 // ---------- Constants ----------
@@ -1372,9 +1373,24 @@ if barstate.islast and showWave and not rewind
     f_waves(zg, zOut1, false, #b39ddb, #ffffff)
 
 if barstate.islast and showHv and tfOk
+    int nr = array.size(recs)
     for i = 1 to 5
         int th = GEN + int(array.get(HD, i) * DAY)
-        array.push(dLn, line.new(th, close, th, close * 1.01, xloc = xloc.bar_time, extend = extend.both, color = color.new(color.gray, 65), style = line.style_dotted))
+        array.push(dLn, line.new(th, close, th, close * 1.01, xloc = xloc.bar_time, extend = extend.both, color = color.new(colH, 20), style = line.style_dashed, width = 2))
+        // the name stands under the price of that week, for a coming halving under the forecast
+        float y = na
+        if nr > 0
+            Rec o = array.last(recs)
+            int w = int(math.round((th - o.t) / WEEK))
+            if w <= 0 and nr - 1 + w >= 0
+                y := array.get(recs, nr - 1 + w).y
+            else if w > 0 and w <= HMAX
+                for k = 0 to NK - 1
+                    if array.get(KN, k) >= w
+                        y := array.get(o.f, k)
+                        break
+        if not na(y)
+            array.push(dLb, label.new(th, f_price(y - 0.3), "Halving\n" + str.format_time(th, "dd.MM.yyyy", "UTC"), xloc = xloc.bar_time, style = label.style_label_center, color = color.new(colH, 25), textcolor = color.white, size = LZ))
 
 // ---------- Tables ----------
 string tp = switch tblPos
