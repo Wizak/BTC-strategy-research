@@ -5,7 +5,7 @@ There are no random candles, no manual scenario and no start price to type in.
 
 | Path | What it is |
 |---|---|
-| [`pine/btc_forecast_v3.pine`](./pine/btc_forecast_v3.pine) | TradingView indicator (Pine v6, 1W chart) |
+| [`pine/btc_forecast_v3.pine`](./pine/btc_forecast_v3.pine) | TradingView indicator (Pine v6, 1D, 1W and 1M charts) |
 | [`research/model.py`](./research/model.py) | Python reference, same maths; the two agree within 0.02 % (rounding of the built-in early prices) |
 | [`research/0*.py`](./research) | Backtest, robustness, audit of v2, forecast log |
 | [`results/`](./results) | Output of every script, data to 2026-12-27 |
@@ -13,7 +13,7 @@ There are no random candles, no manual scenario and no start price to type in.
 
 ![v3.4 on 1 January 2027](./preview.png)
 
-*Version 3.4: the BUY and SELL signal with the result of every past trade, the forecast cloud, and how far the price can go within 12
+*Version 3.4, 1W chart, before SHORT and the waves were added: the BUY and SELL signal with the result of every past trade, the forecast cloud, and how far the price can go within 12
 months. Drawn from the indicator's own output outside TradingView.*
 
 ![v3 rewound to November 2025](./preview_rewind.png)
@@ -74,36 +74,60 @@ Plain-language numbers of the table (`results/07_signals.txt`), stated from 2016
 
 ### Trade signal
 
-Six price channels of 10, 20, 30, 40, 50 and 60 days, watched on 4-hour closes. A channel opens when the price closes at its high and closes
-at a stop that follows the middle of the channel and never moves down. **BUY** while at least three are open, otherwise **SELL**, which means
-cash. Channels open only while the 6-month forecast points up (six months is the shortest horizon at which the forecast has skill) and the
-price is below +1 sigma of the trend; above it, or when the forecast turns down by more than half of the weekly volatility, they close.
-`results/13_breakout_signal.txt`: Bitstamp prices, 0.1 % per trade.
+Price channels watched on 4-hour closes, with their own scale on every chart: 5 to 20 days on **1D**, 10 to 60 on **1W**, 180 to 540 on **1M**.
 
-| Per year, worst fall, Sharpe | 2014-2019 | 2020-2026 | 2014-2026 | Trades won | Profit factor |
+- **BUY** while at least three of the six channels are open. A channel opens when the price closes at its high and closes at a stop that
+  follows the middle of the channel and never moves down. Channels open only while the 6-month forecast points up (the shortest horizon
+  at which the forecast has skill) and the price is below +1 sigma of the trend; above it, or when the forecast turns down by more than
+  half of the weekly volatility, they close.
+- **SHORT** is the mirror image for bear markets, on the three fastest channels: they open at the low while the price is under its 200-day
+  average or the forecast points down, and not below -1 sigma, where the price is very cheap. It can be switched off.
+- **SELL** ends a BUY and **CLOSE** ends a SHORT; in between the money is in cash.
+
+`results/15_timeframes_and_waves.txt` and `13_breakout_signal.txt`: Bitstamp prices, 0.1 % per trade, no funding on shorts.
+
+| Per year, worst fall, Sharpe | 2014-2019 | 2020-2026 | 2014-2026 | BUY won | SHORT won |
 |---|---|---|---|---|---|
 | Holding | +46 %, -84 %, 0.88 | +32 %, -77 %, 0.76 | +38 %, -84 %, 0.82 | | |
-| v3.3: weekly average, daily closes | +58 %, -41 %, 1.24 | +59 %, -31 %, 1.68 | +58 %, -41 %, 1.41 | 55 % of 47 | 7.0 |
-| **Signal** | +74 %, -33 %, 1.68 | +52 %, -27 %, 1.65 | +62 %, -33 %, 1.65 | 65 % of 46 | 12.9 |
-| Signal with SHORT (option) | +68 %, -40 %, 1.37 | +67 %, -30 %, 1.64 | +68 %, -40 %, 1.49 | | |
+| 1D, BUY only | +83 %, -33 %, 1.79 | +42 %, -29 %, 1.45 | +60 %, -34 %, 1.61 | 43 % of 125 | |
+| **1D** | +96 %, -45 %, 1.53 | +42 %, -50 %, 1.09 | +65 %, -50 %, 1.31 | 43 % of 125 | 40 % of 136 |
+| 1W, BUY only | +74 %, -33 %, 1.68 | +52 %, -27 %, 1.65 | +62 %, -33 %, 1.65 | 65 % of 46 | |
+| **1W** | +72 %, -41 %, 1.31 | +71 %, -41 %, 1.50 | +71 %, -41 %, 1.39 | 65 % of 46 | 43 % of 61 |
+| 1M, BUY only | +45 %, -39 %, 1.17 | +34 %, -33 %, 1.18 | +39 %, -44 %, 1.16 | 75 % of 8 | |
+| **1M** | +39 %, -46 %, 0.98 | +51 %, -33 %, 1.30 | +45 %, -46 %, 1.14 | 75 % of 8 | 83 % of 6 |
 
 | Bear markets, top to bottom | 2014 | 2018 | 2022 | 2025-26 |
 |---|---|---|---|---|
 | Holding | -82 % | -83 % | -73 % | -59 % |
-| **Signal** | -6 % | 0 % | -4 % | +18 % |
-| Signal with SHORT | -6 % | -16 % | +73 % | +53 % |
+| 1D, BUY only / with SHORT | +42 / +66 % | -2 / +100 % | -10 / +16 % | +20 / +73 % |
+| 1W, BUY only / with SHORT | -6 / -3 % | 0 / +48 % | -4 / +78 % | +18 / +122 % |
+| 1M, BUY only / with SHORT | 0 / -21 % | 0 / +60 % | 0 / +70 % | 0 / +13 % |
 
-- **More accurate, not richer since 2020.** Against v3.3 more trades win and the falls are smaller, but 2020-2026 earned +52 % a year
-  instead of +59 %.
-- On CRYPTO:BTCUSD at TradingView: 45 trades, 64 % won, +62 % a year, worst fall -37 %.
-- It does not sit on a peak. Bars closing 1 to 3 hours later, decisions 4 or 12 hours late, other channels, forecasts of 13 to 52 weeks and
-  other limits give a Sharpe ratio of 1.39 to 1.67; without the forecast 1.49.
-- On 300 shuffled histories the advantage over holding has p = 0.003.
-- **Star**: the 30-day volatility is at least 14 % below that of 180 days, so the breakout starts from a calm market. 28 such trades won 75 %
-  (profit factor 43 and 34 in the two halves), the other 18 won 50 % (8 and 2.7). On the TradingView feed 68 % won. Found on this data, few
-  trades: likely, not proven.
-- SHORT is the mirror image with the three fastest channels while the forecast points down. Good in 2022 and 2025-26, a loss in 2018, a deeper
-  worst fall; off by default.
+- **SHORT earns in bear markets and costs smoothness.** Profit per year rises a little, the worst fall deepens (1W: -33 to -41 %) and the
+  Sharpe ratio drops. Averages of 100 to 300 days instead of 200 give the same picture.
+- **The scales are not equal.** 1W is the steadiest. 1D has many small losses, paid by a few large wins. 1M rests on 14 trades, and scales
+  between 1W and 1M (60 to 360 days) were worse than holding, so read it as a view of the cycle, not as a proven rule.
+- On CRYPTO:BTCUSD at TradingView: 1D 123 BUY (44 % won) and 140 SHORT (41 %), +64 % a year, worst fall -50 %; 1W 45 (64 %) and 60 (42 %),
+  +72 %, -41 %; 1M 8 (75 %) and 6 (83 %), +45 %, -46 %.
+- **Why 4-hour closes on every chart.** The 1W signal decided every 15 minutes, 1, 4, 6 or 24 hours has a worst fall of -52, -49, -38, -35 and
+  -39 % and a Sharpe ratio of 1.42, 1.52, 1.61, 1.64 and 1.47: shorter bars add false moves, daily ones react late.
+- The 1W BUY does not sit on a peak. Bars closing 1 to 3 hours later, decisions 4 or 12 hours late, other channels, forecasts of 13 to 52
+  weeks and other limits give a Sharpe ratio of 1.39 to 1.67; without the forecast 1.49. On 300 shuffled histories its advantage over
+  holding has p = 0.003.
+- **Star**: the 30-day volatility is at least 14 % below that of 180 days, so the breakout starts from a calm market. On 1W 28 such trades won
+  75 %, the other 18 won 50 %. On the TradingView feed 68 % won. Found on this data, few trades: likely, not proven.
+
+### Elliott waves
+
+The indicator counts waves by rule, at the scale of the chart (swings of 13, 28 and 65 %), and never redraws them: wave 2 holds above the
+start, wave 3 passes wave 1 and is not the shortest, wave 4 does not enter wave 1, wave 5 passes wave 3, then A-B-C. Targets are the usual
+Fibonacci lengths. They are shown for information and **do not enter the signal**, because on history they did not improve it
+(`results/15_timeframes_and_waves.txt`):
+
+- Five swings that obey the rules are as frequent in shuffled prices as in real ones (1D 7.3 % against 5.6 %, 1W 4.7 % against 6.1 %).
+- Targets were reached before the count failed in 54 % of 202 cases on 1D, where pure chance gives 54 %, and in 57 % against 52 % of 63 on 1W.
+- Buying only in waves 3 and 5 lowers the Sharpe ratio (1W: 1.65 to between 0.69 and 1.50). Skipping a BUY after five waves up, or while waves
+  3 and 5 run down, changes almost nothing or makes it worse.
 
 What did not help (`results/14_what_did_not_help.txt`): ridge regression and gradient boosting on 40 features of 18 coins, trailing stops,
 profit targets, time stops, stablecoin supply. Every one of them left the Sharpe ratio where it was or lowered it. The signal is at the limit
@@ -182,11 +206,12 @@ Also fixed in v3:
 
 ## 5. Using the indicator
 
-1. TradingView, `CRYPTO:BTCUSD`, `INDEX:BTCUSD` or `BITSTAMP:BTCUSD`, ordinary candles, timeframe 1W, log scale.
+1. TradingView, `CRYPTO:BTCUSD`, `INDEX:BTCUSD` or `BITSTAMP:BTCUSD`, ordinary candles, timeframe 1D, 1W or 1M, log scale.
+   The forecast is the same on all three; the signal and the waves have the scale of the chart.
 2. Pine Editor: paste the script, *Add to chart*.
 3. First line of the table: the signal, the 4-hour close that changes it, and where that level will be in a week if the price makes no new
-   high. Labels: past *BUY* and *SELL* with the price and the result; a star marks a BUY from a calm market. The stepped line is the level
-   itself: the stop while in (green), the breakout level while out (grey, faint while the forecast points down). Green background: below
+   high. Labels: past *BUY*, *SELL*, *SHORT* and *CLOSE* (on 1D the close of a short has no word, only price and result) with the price and the result; a star marks a BUY from a calm market. The stepped line is the level
+   itself: the stop after BUY (green) or SHORT (purple), the breakout level while out (grey, faint while the forecast points down). Green background: below
    -1 sigma, very cheap.
 4. Blue: the forecast; the outlined cloud is the 80 % range. Dashed lines: levels with a 50, 25 and 10 % chance within 12 months.
    Orange: what was forecast for that week 12 months earlier. Grey, red, green: trend, +1 and -1 sigma as known at each bar.
@@ -202,10 +227,10 @@ Past drawings do not repaint. The last, unfinished bar moves with the price.
   `04_forecast.py` from time to time and compare.
 - Chances near 0 or 100 % are less certain than they look. The indicator prints "<7 %" instead of 0 % at one year, because about
   14 independent windows cannot support more.
-- The trade signal assumes execution at the 4-hour close and ignores funding, taxes and interest on cash. Several other rules were looked at
+- The trade signal assumes execution at the 4-hour close and ignores funding on shorts, taxes and interest on cash. Several other rules were looked at
   before it was chosen.
 - The model sees price, time and supply. It does not see rates, flows, regulation or breaks in cryptography.
-- Checked on 1 January 2027: compiles and runs on TradingView (`CRYPTO:BTCUSD`, free plan, about 1.3 s per recalculation).
+- Checked on 1 January 2027: compiles and runs on TradingView (`CRYPTO:BTCUSD`, free plan, 1D, 1W and 1M).
   Its numbers there differ from the Python reference by up to about 1 % because the price feeds differ.
 
 ## 7. Reproducing
@@ -227,6 +252,7 @@ python 12_daily_entry.py
 python fetch_4h.py        # 90 MB of Bitstamp minute prices; also with 1, 2 and 3 for the shifted bars
 python 13_breakout_signal.py
 python 14_what_did_not_help.py   # also needs pandas and scikit-learn
+python 15_timeframes_and_waves.py   # add the address in fetch_4h.py to repeat the bar sizes
 python 04_forecast.py     # prints the forecast and appends it to the log
 ```
 
