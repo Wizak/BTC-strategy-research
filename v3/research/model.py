@@ -359,38 +359,99 @@ def swings(x, th):
     return P
 
 
+# the wave that runs after a swing point, by code, and the patterns
+RUNS = {0: '-', 2: '3', 3: '4', 4: '5', 5: 'A', 6: 'B', 7: 'C', 8: 'X', 9: 'Y', 10: 'X', 11: 'Z', 12: 'D', 13: 'E', 14: 'thrust'}
+KINDS = ('-', 'impulse', 'diagonal', 'correction', 'zigzag', 'flat', 'expanded flat', 'running flat', 'triangle', 'double three', 'triple three', 'expanding triangle')
+
+
+def motive(w):
+    """Pattern of waves 1 to n = len(w) - 1 that go up: 1 impulse, 2 diagonal (wave 4 enters wave 1; shrinking or growing waves), 0 none."""
+    n, d = len(w) - 1, np.abs(np.diff(w))
+    if w[2] <= w[0] or (n > 2 and w[3] <= w[1]) or (n > 3 and w[4] <= w[2]) or (n > 4 and w[5] <= w[3]):
+        return 0
+    if n < 4 or w[4] > w[1]:
+        return int(n < 5 or d[2] >= min(d[0], d[4]))
+    shrink = d[2] < d[0] and d[3] < d[1] and (n < 5 or d[4] < d[2])
+    grow = d[2] > d[0] and d[3] > d[1] and (n < 5 or d[4] > d[2])
+    return 2 if shrink or grow else 0
+
+
+def corrective(c):
+    """The correction after an upward motive wave that ended at c[0]: (code of the running wave, pattern, strength). Strength 2: kept even
+    if the last swings also count as five waves; 1: gives way to five; 0: gives way to any motive count. (0, 0, 0): it is over or broken."""
+    n, a, no = len(c) - 1, c[0] - c[1], (0, 0, 0)
+    if n == 1:
+        return 6, 3, 2
+    b = (c[2] - c[1]) / a                                            # how much of A wave B takes back
+    if n == 2:
+        return no if b > 1.382 else (7, 4 if b < .9 else 5 if b <= 1.05 else 6, 2)
+    if c[3] >= c[1]:                                                 # C stays inside A: a triangle, or a running flat
+        if n == 3:
+            return 12, 7 if b > 1.05 else 8, 2
+        if n == 4:
+            return (13, 8, 2) if c[4] < c[2] and (c[4] <= c[0] or b > 1.05) else no
+        return (14, 8, 2) if n == 5 and c[4] < c[2] and c[5] > c[3] else no
+    if n == 3:
+        return 8, 4 if b < .9 else 5 if b <= 1.05 else 6, 1
+    if c[4] > c[0]:                                                  # a new extreme ends it, except in the rare expanding triangle
+        return ((13, 11, 0) if n == 4 else (14, 11, 0) if n == 5 and c[5] < c[3] else no) if b > 1 and c[4] > c[2] else no
+    if n == 4:
+        return 9, 9, 1
+    if c[5] >= c[3]:
+        return no
+    if n == 5:
+        return 10, 9, 1
+    return (11, 10, 1) if n == 6 and c[6] <= c[0] else no
+
+
 def count_waves(P):
-    """Elliott count at every swing point: (n, s). n = 2..5: waves 1 to n of an impulse in direction s are complete; 'B', 'C': that
-    wave of the correction after five waves runs; 0: no valid count. The longest valid count wins."""
-    v, o = [p[2] for p in P], []
+    """Elliott count at every swing point: (code, s, kind, m). Codes 2..5: waves 1 to n of a motive wave in direction s are complete;
+    6..14: that wave of the correction runs (see RUNS), which began at swing point m. 0: no valid count. The longest count wins."""
+    v, o = np.array([p[2] for p in P]), []
     for k in range(len(P)):
-        got = (0, 0)
+        best = (0, 0, 0, 0)
         for n in (5, 4, 3, 2):
             s = P[k][0] if n % 2 else -P[k][0]
-            if k < n:
-                continue
-            w = [s * y for y in v[k - n:k + 1]]
-            if w[2] > w[0] and (n < 3 or w[3] > w[1]) and (n < 4 or w[4] > w[1]) and (n < 5 or (w[5] > w[3] and w[3] - w[2] >= min(w[1] - w[0], w[5] - w[4]))):
-                got = (n, s)
+            kind = motive(s * v[k - n:k + 1]) if k >= n else 0
+            if kind:
+                best = (n, s, kind, k)
                 break
-        if got[0] != 5 and k and o[k - 1][0] == 5:
-            got = ('B', o[k - 1][1])
-        elif got[0] != 5 and k > 1 and o[k - 1][0] == 'B' and o[k - 1][1] * (v[k] - v[k - 2]) < 0:
-            got = ('C', o[k - 1][1])
-        o.append(got)
+        if k and 5 <= o[-1][0] <= 13:
+            s, m = o[-1][1], o[-1][3]
+            code, kind, hold = corrective(s * v[m:k + 1])
+            if code and (hold == 2 or (hold == 1 and best[0] != 5) or not best[0]):
+                best = (code, s, kind, m)
+        o.append(best)
     return o
 
 
-def wave_plan(v, k, n, s):
+def wave_plan(v, k, n, s, kind, m):
     """Target, level that cancels the count, and direction of the wave that runs. Usual Fibonacci lengths, in log price."""
+    x, d = v[k], s if n in (2, 4, 6, 8, 10, 12, 14) else -s
     if n == 2:                                                       # wave 3 is 1.618 of wave 1
-        return v[k] + 1.618 * (v[k - 1] - v[k - 2]), v[k - 2], s
+        return x + 1.618 * (v[k - 1] - v[k - 2]), v[k - 2], d
     if n == 3:                                                       # wave 4 takes back 0.382 of wave 3
-        return v[k] - .382 * (v[k] - v[k - 1]), v[k], -s
-    if n == 4:                                                       # wave 5 equals wave 1
-        return v[k] + v[k - 3] - v[k - 4], v[k - 3], s
+        return x - .382 * (x - v[k - 1]), x, d
+    if n == 4 and kind == 1:                                         # wave 5 equals wave 1
+        return x + v[k - 3] - v[k - 4], v[k - 3], d
+    if n == 4:                                                       # in a diagonal it is 0.786 or 1.272 of wave 3
+        w = v[k - 1] - v[k - 2]
+        return x + (.786 if abs(w) < abs(v[k - 3] - v[k - 4]) else 1.272) * w, v[k - 2], d
     if n == 5:                                                       # the correction takes back 0.382 of the five waves
-        return v[k] - .382 * (v[k] - v[k - 5]), v[k], -s
-    if n == 'B':                                                     # B takes back half of A
-        return v[k] + .5 * (v[k - 1] - v[k]), v[k], s
-    return v[k] - (v[k - 2] - v[k - 1]), v[k - 2], -s                # C equals A
+        return x - .382 * (x - v[k - 5]), x, d
+    c = v[m:k + 1]
+    if n in (6, 8):                                                  # B and X take back half
+        return x + .5 * (c[0] - x), x, d
+    if n == 7:                                                       # C equals A, 1.618 of it in an expanded flat
+        return x - (1.618 if kind == 6 else 1) * (c[0] - c[1]), c[0] if kind == 4 else x, d
+    if n == 9:                                                       # Y equals W
+        return x - (c[0] - c[3]), c[0], d
+    if n == 10:
+        return x + .5 * (c[4] - x), x, d
+    if n == 11:                                                      # Z equals Y
+        return x - (c[4] - c[5]), c[0], d
+    if n == 12:                                                      # waves of a triangle are 0.786 of the one before
+        return x + .786 * (c[2] - x), c[1], d
+    if n == 13:
+        return x - (1.272 if kind == 11 else .786) * (x - c[3]), x, d
+    return x + c[0] - c[1], x if kind == 11 else c[3], d             # out of a triangle by the length of its wave A
