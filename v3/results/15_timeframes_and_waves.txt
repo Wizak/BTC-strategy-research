@@ -30,43 +30,56 @@ Neighbours
    channels of 150-450 days               +52%  -39%  1.25    +33%  -35%  1.15    +42%  -44%  1.19     9   89%  341.9
    channels of 240-720 days               +43%  -39%  1.18    +36%  -31%  1.28    +39%  -40%  1.21     6   83%  79.1
 
-Elliott waves: share of five swings in a row that obey the rules, real and shuffled prices (blocks of one day)
-   1D, swings of 13%+: real  7.3%   shuffled  5.6% (5-95%: 3.8-7.4)
-   1W, swings of 28%+: real  4.7%   shuffled  6.1% (5-95%: 2.0-9.3)
-   1M, swings of 65%+: real  4.2%   shuffled  9.5% (5-95%: 3.6-18.2)
+Elliott waves: share of swing points that fit some pattern, and those that complete five waves; real and shuffled prices (blocks of one day)
+   1D, swings of 13%+: some pattern 91%, shuffled 88% (5-95%: 85-91)   five waves  9.7%, shuffled  7.4% (5.6-9.5)
+   1W, swings of 28%+: some pattern 85%, shuffled 89% (5-95%: 82-95)   five waves  6.5%, shuffled  8.1% (4.8-11.9)
+   1M, swings of 65%+: some pattern 83%, shuffled 92% (5-95%: 79-100)   five waves  8.3%, shuffled 11.4% (3.6-18.6)
 
 Target reached before the count fails, against the chance of a random walk
-   1D  all 202: 54% against 54% (0.0 standard errors)   wave 3: 90, 50/43%   wave 4: 39, 62/72%   wave 5: 31, 58/63%   wave A: 22, 50/41%   wave B: 8, 50/73%   wave C: 12, 58/63%
-   1W  all  63: 57% against 52% (0.9 standard errors)   wave 3: 34, 59/45%   wave 4: 10, 70/76%   wave 5: 9, 44/51%   wave A: 5, 40/38%   wave B: 3, 67/77%   wave C: 2, 50/55%
-   1M  all  14: 71% against 53% (1.5 standard errors)   wave 3: 7, 57/44%   wave 4: 3, 67/55%   wave 5: 2, 100/76%   wave A: 1, 100/43%   wave B: 1, 100/68%
+   1D  all 209, 58 against 55% (+0.8 standard errors; to 2019 +1.5, from 2020 -0.8)
+       3 62, 55 against 43%   4 31, 58 against 71%   5 34, 65 against 61%   A 26, 50 against 43%   B 11, 64 against 74%   C 16, 62 against 57%   D 3, 67 against 75%   E 2, 50 against 76%   X 12, 83 against 67%   Y 9, 33 against 52%   Z 2, 50 against 70%
+       impulse 139, 56 against 52%   diagonal 14, 64 against 55%   correction 11, 64 against 74%   zigzag 20, 65 against 60%   flat 3, 100 against 87%   expanded flat 4, 100 against 52%   running flat 1, 100 against 81%   triangle 5, 40 against 64%   double three 10, 30 against 52%   triple three 2, 50 against 70%
+   1W  all 64, 59 against 55% (+0.7 standard errors; to 2019 +1.4, from 2020 -1.2)
+       3 26, 54 against 47%   4 10, 70 against 76%   5 12, 58 against 52%   A 6, 50 against 46%   B 3, 67 against 77%   C 3, 33 against 52%   D 1, 100 against 96%   X 2, 100 against 70%   Y 1, 100 against 40%
+       impulse 50, 54 against 52%   diagonal 4, 100 against 63%   correction 3, 67 against 77%   zigzag 4, 75 against 62%   expanded flat 1, 0 against 45%   running flat 1, 100 against 96%   double three 1, 100 against 40%
+   1M  all 13, 77 against 54% (+1.7 standard errors; to 2019 +1.3, from 2020 +1.1)
+       3 5, 60 against 44%   4 3, 67 against 55%   5 3, 100 against 69%   A 1, 100 against 43%   B 1, 100 against 68%
+       impulse 11, 73 against 53%   diagonal 1, 100 against 55%   correction 1, 100 against 68%
 
 Waves inside the signal
-1D signal                                 +83%  -33%  1.79    +42%  -29%  1.45    +60%  -34%  1.61   125   43%   4.2
-   swings of  8%+: no BUY after five up   +83%  -33%  1.79    +44%  -27%  1.50    +61%  -34%  1.63   122   44%   4.3
-   swings of  8%+: BUY in wave 3, 5 only  +42%  -29%  1.47     -2%  -44% -0.05    +17%  -52%  0.84    41   41%   3.2
-   swings of  8%+: no BUY in 3, 5 down    +70%  -33%  1.65    +38%  -27%  1.36    +52%  -36%  1.50   114   42%   3.9
-   swings of 13%+: no BUY after five up   +76%  -29%  1.71    +43%  -27%  1.47    +57%  -29%  1.58   123   43%   4.1
-   swings of 13%+: BUY in wave 3, 5 only  +23%  -24%  1.04    +10%  -38%  0.63    +16%  -38%  0.84    43   42%   3.5
-   swings of 13%+: no BUY in 3, 5 down    +76%  -29%  1.73    +41%  -29%  1.44    +56%  -29%  1.58   108   43%   4.4
-   swings of 20%+: no BUY after five up   +83%  -33%  1.79    +41%  -29%  1.44    +59%  -34%  1.60   124   43%   4.1
-   swings of 20%+: BUY in wave 3, 5 only  +39%  -28%  1.44     +6%  -32%  0.50    +20%  -36%  1.02    47   38%   4.0
-   swings of 20%+: no BUY in 3, 5 down    +70%  -29%  1.73    +34%  -29%  1.30    +50%  -32%  1.51    96   41%   4.3
-   swings of 28%+: no BUY after five up   +83%  -33%  1.79    +41%  -29%  1.46    +59%  -34%  1.61   120   43%   4.4
-   swings of 28%+: BUY in wave 3, 5 only  +21%  -26%  1.17     +2%  -24%  0.32    +11%  -26%  0.81    25   32%   4.7
-   swings of 28%+: no BUY in 3, 5 down    +70%  -29%  1.77    +35%  -29%  1.32    +50%  -32%  1.55    97   40%   4.3
-1W signal                                 +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
-   swings of  8%+: no BUY after five up   +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
-   swings of  8%+: BUY in wave 3, 5 only  +47%  -28%  1.45    +38%  -15%  1.58    +42%  -28%  1.50    24   71%  21.0
-   swings of  8%+: no BUY in 3, 5 down    +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
-   swings of 13%+: no BUY after five up   +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
-   swings of 13%+: BUY in wave 3, 5 only  +21%  -28%  0.99    +38%  -18%  1.54    +30%  -28%  1.29    23   70%  17.0
-   swings of 13%+: no BUY in 3, 5 down    +73%  -33%  1.68    +53%  -27%  1.69    +62%  -33%  1.67    42   67%  13.8
-   swings of 20%+: no BUY after five up   +74%  -33%  1.68    +53%  -26%  1.68    +62%  -33%  1.66    45   67%  13.2
-   swings of 20%+: BUY in wave 3, 5 only  +41%  -27%  1.31     +8%  -20%  0.58    +22%  -30%  0.98    19   68%  11.7
-   swings of 20%+: no BUY in 3, 5 down    +60%  -33%  1.55    +45%  -27%  1.57    +52%  -33%  1.54    35   66%  13.2
-   swings of 28%+: no BUY after five up   +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
-   swings of 28%+: BUY in wave 3, 5 only  +17%  -25%  0.89     +4%  -20%  0.44    +10%  -25%  0.69     9   56%   9.2
-   swings of 28%+: no BUY in 3, 5 down    +67%  -33%  1.67    +45%  -27%  1.57    +55%  -33%  1.61    35   66%  13.7
+1D signal                                 +96%  -45%  1.53    +42%  -50%  1.09    +65%  -50%  1.31   125   43%   4.2
+    8%+: no trade against the wave        +84%  -43%  1.45    +24%  -55%  0.77    +49%  -55%  1.12    96   43%   4.0
+         no trade against the trend       +35%  -42%  0.95    +33%  -35%  1.06    +34%  -42%  0.99    74   41%   4.0
+   13%+: no trade against the wave        +69%  -37%  1.31    +23%  -50%  0.78    +43%  -50%  1.06    83   45%   4.3
+         no trade against the trend       +77%  -39%  1.52    +33%  -44%  1.11    +52%  -44%  1.31    92   41%   4.2
+   20%+: no trade against the wave        +62%  -43%  1.29    +13%  -54%  0.54    +34%  -54%  0.94    76   37%   3.6
+         no trade against the trend       +72%  -44%  1.52    +23%  -49%  0.85    +44%  -49%  1.20    68   43%   5.4
+   28%+: no trade against the wave        +58%  -43%  1.36    +22%  -43%  0.78    +38%  -50%  1.07    77   38%   4.5
+         no trade against the trend       +67%  -44%  1.45    +29%  -29%  1.07    +45%  -44%  1.26    72   42%   4.4
+   42%+: no trade against the wave        +20%  -45%  0.68    +27%  -50%  0.88    +23%  -50%  0.79    82   38%   3.2
+         no trade against the trend       +64%  -40%  1.48     +5%  -50%  0.33    +29%  -59%  0.97    60   50%   5.2
+1W signal                                 +72%  -41%  1.31    +71%  -41%  1.50    +71%  -41%  1.39    46   65%  12.9
+    8%+: no trade against the wave        +72%  -41%  1.31    +71%  -40%  1.51    +72%  -41%  1.39    45   67%  13.3
+         no trade against the trend       +32%  -43%  0.87    +53%  -47%  1.46    +43%  -47%  1.14    27   67%  14.5
+   13%+: no trade against the wave        +70%  -41%  1.30    +68%  -40%  1.49    +69%  -41%  1.38    39   67%  14.4
+         no trade against the trend       +56%  -44%  1.22    +51%  -28%  1.50    +54%  -44%  1.32    33   70%  18.9
+   20%+: no trade against the wave        +55%  -43%  1.15    +33%  -42%  1.02    +43%  -44%  1.07    28   68%  13.3
+         no trade against the trend       +57%  -41%  1.23    +32%  -54%  1.06    +43%  -54%  1.13    28   68%  15.1
+   28%+: no trade against the wave        +40%  -43%  1.01    +36%  -46%  1.09    +38%  -46%  1.04    30   60%  11.8
+         no trade against the trend       +40%  -44%  1.02    +35%  -36%  1.28    +37%  -44%  1.10    27   63%  11.4
+   42%+: no trade against the wave         +4%  -55%  0.29    +49%  -35%  1.35    +26%  -55%  0.86    31   61%   9.2
+         no trade against the trend       +47%  -40%  1.16    +12%  -31%  0.58    +27%  -40%  0.89    23   74%  15.4
+1M signal                                 +39%  -46%  0.98    +51%  -33%  1.30    +45%  -46%  1.14     8   75%  126.9
+    8%+: no trade against the wave        +39%  -46%  0.98    +51%  -33%  1.30    +45%  -46%  1.14     8   75%  126.9
+         no trade against the trend        -5%  -46% -0.01    +39%  -34%  1.12    +17%  -46%  0.63     5   60%  29.0
+   13%+: no trade against the wave        +39%  -46%  0.98    +51%  -33%  1.30    +45%  -46%  1.14     8   75%  126.9
+         no trade against the trend       +39%  -46%  0.98    +38%  -33%  1.16    +38%  -46%  1.05     8   75%  126.9
+   20%+: no trade against the wave        +39%  -46%  0.98    +51%  -33%  1.30    +45%  -46%  1.14     8   75%  126.9
+         no trade against the trend       +45%  -46%  1.09    +36%  -30%  1.21    +40%  -46%  1.12     7   71%  125.9
+   28%+: no trade against the wave        +39%  -46%  0.98    +51%  -33%  1.30    +45%  -46%  1.14     8   75%  126.9
+         no trade against the trend       +45%  -39%  1.19    +21%  -20%  1.24    +32%  -40%  1.12     5   80%  155.9
+   42%+: no trade against the wave        +39%  -46%  0.98    +51%  -33%  1.30    +45%  -46%  1.14     8   75%  126.9
+         no trade against the trend       +40%  -41%  1.05    +12%  -33%  0.67    +24%  -41%  0.86     4   75%  128.1
 
 The 1W signal on other bars, average of several starting times: per year, worst fall, Sharpe, trades won
     0.25 hours    +53%  -52%  1.42   62%

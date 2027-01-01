@@ -455,9 +455,10 @@ f_tag(Tag g, bool up, string tx, string tip, color c) =>
     g.l := label.new(time, up ? low : high, g.tx, xloc = xloc.bar_time, yloc = up ? yloc.belowbar : yloc.abovebar, style = up ? label.style_label_up : label.style_label_down, color = c, textcolor = color.white, size = LT, tooltip = g.tip)
 
 // ---------- Elliott waves on the same 4-hour closes ----------
-// A swing point exists from the close that turns back by SWING; it is never moved later. Rules: wave 2 holds above the start,
-// wave 3 passes wave 1 and is not the shortest, wave 4 does not enter wave 1, wave 5 passes wave 3; then the correction A-B-C.
-// Targets are the usual Fibonacci lengths. How often they were reached is compared with the chance of a random walk.
+// A swing point exists from the close that turns back by SWING; it is never moved later. Patterns: impulse, diagonals, zigzag,
+// flat (regular, expanded, running), triangles (A-E), double and triple threes (W-X-Y-X-Z). Letters can change while a pattern
+// grows: the C of a first three becomes W. Targets are the usual Fibonacci lengths; how often they were reached is compared
+// with the chance of a random walk. Same rules as count_waves() and wave_plan() in v3/research/model.py.
 float SWING = timeframe.isdaily ? 0.12 : timeframe.isweekly ? 0.25 : 0.5       // log price: 13%, 28%, 65%
 float zUp = math.exp(SWING)
 float zDn = math.exp(-SWING)
@@ -482,33 +483,136 @@ var array<float> zV = array.new<float>()             // swing points: log price,
 var array<int>   zT = array.new<int>()
 var array<float> zQ = array.new<float>()             // high or low of that bar
 var array<int>   zY = array.new<int>()
-var array<int>   zN = array.new<int>()               // count at the point: 2-5 waves of an impulse are complete, 6: B runs, 7: C runs, 0: none
-var array<int>   zS = array.new<int>()               // its direction
+// count at the point: 2-5 waves of a motive wave are complete; running after it: 6 B, 7 C, 8 X, 9 Y, 10 second X, 11 Z, 12 D, 13 E,
+// 14 the thrust out of a triangle; 0: no valid count
+var array<int>   zN = array.new<int>()
+var array<int>   zS = array.new<int>()               // direction of the motive wave
+var array<int>   zK = array.new<int>()               // pattern: an index into KIND
+var array<int>   zM = array.new<int>()               // point where the correction began
+var array<string> zL = array.new<string>()           // mark of a finished pattern at the point
+var array<string> KIND = array.from("", "impulse", "diagonal", "correction", "zigzag", "flat", "expanded flat", "running flat", "triangle", "W-X-Y", "W-X-Y-X-Z", "expanding triangle")
+var array<string> RUN  = array.from("", "", "3", "4", "5", "A", "B", "C", "X", "Y", "X", "Z", "D", "E", "thrust")
+f_len(int i) => math.abs(array.get(zV, i + 1) - array.get(zV, i))
+// pattern of n waves in direction s from point b: 1 impulse, 2 diagonal, 0 none
+f_motive(int b, int n, int s) =>
+    float w1 = s * array.get(zV, b + 1)
+    float w2 = s * array.get(zV, b + 2)
+    float w3 = n >= 3 ? s * array.get(zV, b + 3) : 1e9
+    float w4 = n >= 4 ? s * array.get(zV, b + 4) : 1e9
+    float w5 = n >= 5 ? s * array.get(zV, b + 5) : 2e9
+    int r = 0
+    if w2 > s * array.get(zV, b) and w3 > w1 and w4 > w2 and w5 > w3
+        if n < 4 or w4 > w1
+            r := n < 5 ? 1 : f_len(b + 2) >= math.min(f_len(b), f_len(b + 4)) ? 1 : 0
+        else
+            bool less = f_len(b + 2) < f_len(b) and f_len(b + 3) < f_len(b + 1)
+            bool more = f_len(b + 2) > f_len(b) and f_len(b + 3) > f_len(b + 1)
+            if n == 5
+                less := less and f_len(b + 4) < f_len(b + 2)
+                more := more and f_len(b + 4) > f_len(b + 2)
+            r := less or more ? 2 : 0
+    r
+// the correction from point m, seen with the motive wave up: [running wave, pattern, strength]; strength 2 stays even if the last
+// swings also count as five waves, 1 gives way to five, 0 to any motive count
+f_corr(int m, int k, int s) =>
+    int n = k - m
+    float c0 = s * array.get(zV, m)
+    float c1 = s * array.get(zV, m + 1)
+    float c2 = n >= 2 ? s * array.get(zV, m + 2) : na
+    float c3 = n >= 3 ? s * array.get(zV, m + 3) : na
+    float c4 = n >= 4 ? s * array.get(zV, m + 4) : na
+    float c5 = n >= 5 ? s * array.get(zV, m + 5) : na
+    float b = (c2 - c1) / (c0 - c1)
+    int three = b < 0.9 ? 4 : b <= 1.05 ? 5 : 6
+    int r = 0
+    int t = 0
+    int h = 0
+    if n == 1
+        r := 6
+        t := 3
+        h := 2
+    else if n == 2
+        if b <= 1.382
+            r := 7
+            t := three
+            h := 2
+    else if c3 >= c1                                 // C stays inside A: a triangle, or a running flat
+        t := n == 3 and b > 1.05 ? 7 : 8
+        h := 2
+        r := n == 3 ? 12 : n == 4 and c4 < c2 and (c4 <= c0 or b > 1.05) ? 13 : n == 5 and c4 < c2 and c5 > c3 ? 14 : 0
+    else if n == 3
+        r := 8
+        t := three
+        h := 1
+    else if c4 > c0                                  // a new extreme ends it, except in the rare expanding triangle
+        if b > 1 and c4 > c2
+            r := n == 4 ? 13 : n == 5 and c5 < c3 ? 14 : 0
+            t := 11
+    else if n == 4
+        r := 9
+        t := 9
+        h := 1
+    else if c5 < c3
+        if n == 5
+            r := 10
+            t := 9
+            h := 1
+        else if n == 6 and s * array.get(zV, k) <= c0
+            r := 11
+            t := 10
+            h := 1
+    [r, t, h]
 var array<Plan>  zP = array.new<Plan>()              // open forecasts
 // forecast for the count at the last swing point
 f_plan() =>
     int k = array.size(zV) - 1
     int n = array.get(zN, k)
     int s = array.get(zS, k)
+    int t = array.get(zK, k)
+    int m = array.get(zM, k)
     float v = array.get(zV, k)
     float a = k >= 1 ? array.get(zV, k - 1) : na
     float b = k >= 2 ? array.get(zV, k - 2) : na
+    float c0 = array.get(zV, m)                      // the correction began here
     float goal = na
-    float stop = n == 2 or n == 7 ? b : v
+    float stop = v
     if n == 2
         goal := v + 1.618 * (a - b)                  // wave 3 is 1.618 of wave 1
-    if n == 3
+        stop := b
+    else if n == 3
         goal := v - 0.382 * (v - a)                  // wave 4 takes back 0.382 of wave 3
-    if n == 4
-        goal := v + array.get(zV, k - 3) - array.get(zV, k - 4)        // wave 5 equals wave 1
-        stop := array.get(zV, k - 3)
-    if n == 5
+    else if n == 4
+        float d = array.get(zV, k - 3)
+        float e = array.get(zV, k - 4)
+        goal := t == 1 ? v + d - e : v + (math.abs(a - b) < math.abs(d - e) ? 0.786 : 1.272) * (a - b)     // wave 5 equals wave 1; in a diagonal it follows wave 3
+        stop := t == 1 ? d : b
+    else if n == 5
         goal := v - 0.382 * (v - array.get(zV, k - 5))                 // the correction takes back 0.382 of the five waves
-    if n == 6
-        goal := v + 0.5 * (a - v)                    // B takes back half of A
-    if n == 7
-        goal := v - (b - a)                          // C equals A
-    Plan.new(goal, stop, n == 2 or n == 4 or n == 6 ? s : -s, 0.0)
+    else if n == 6 or n == 8
+        goal := v + 0.5 * (c0 - v)                   // B and X take back half
+    else if n == 7
+        goal := v - (t == 6 ? 1.618 : 1.0) * (c0 - a)                  // C equals A, 1.618 of it in an expanded flat
+        stop := t == 4 ? c0 : v
+    else if n == 9
+        goal := v - (c0 - a)                         // Y equals W
+        stop := c0
+    else if n == 10
+        goal := v + 0.5 * (a - v)
+    else if n == 11
+        goal := v - (b - a)                          // Z equals Y
+        stop := c0
+    else if n == 12
+        goal := v + 0.786 * (a - v)                  // waves of a triangle are 0.786 of the one before
+        stop := b
+    else if n == 13
+        goal := v - (t == 11 ? 1.272 : 0.786) * (v - a)
+    else if n == 14
+        goal := v + c0 - array.get(zV, m + 1)        // out of a triangle by the length of its wave A
+        stop := t == 11 ? v : b
+    Plan.new(goal, stop, n % 2 == 0 ? s : -s, 0.0)
+f_put(int i, string x) =>
+    if i >= 0
+        array.set(zL, i, x)
 // a new swing point: y = +1 high, -1 low; x = price at the close that confirms it
 f_swing(int y, float p, int t, float q0, float x) =>
     float v = math.log(p)
@@ -526,34 +630,57 @@ f_swing(int y, float p, int t, float q0, float x) =>
     array.push(zT, t)
     array.push(zQ, q0)
     array.push(zY, y)
+    array.push(zL, "")
     // the longest valid count wins
     int k = array.size(zV) - 1
     int gn = 0
     int gs = 0
+    int gk = 0
+    int gm = k
     for n = 5 to 2
         if gn == 0 and k >= n
             int s = n % 2 == 1 ? y : -y
-            int b = k - n
-            float w1 = s * array.get(zV, b + 1)
-            float w2 = s * array.get(zV, b + 2)
-            float w3 = n >= 3 ? s * array.get(zV, b + 3) : 0.0
-            float w4 = n >= 4 ? s * array.get(zV, b + 4) : 0.0
-            float w5 = n >= 5 ? s * array.get(zV, b + 5) : 0.0
-            float w0 = s * array.get(zV, b)
-            if w2 > w0 and (n < 3 or w3 > w1) and (n < 4 or w4 > w1) and (n < 5 or (w5 > w3 and w3 - w2 >= math.min(w1 - w0, w5 - w4)))
+            int r = f_motive(k - n, n, s)
+            if r > 0
                 gn := n
                 gs := s
+                gk := r
     int n1 = k >= 1 ? array.get(zN, k - 1) : 0
-    int s1 = k >= 1 ? array.get(zS, k - 1) : 0
-    if gn != 5 and n1 == 5
-        gn := 6
-        gs := s1
-    else if gn != 5 and n1 == 6
-        if s1 * (v - array.get(zV, k - 2)) < 0
-            gn := 7
+    if n1 >= 5 and n1 <= 13
+        int s1 = array.get(zS, k - 1)
+        int m1 = array.get(zM, k - 1)
+        [cr, ct, ch] = f_corr(m1, k, s1)
+        if cr > 0 and (ch == 2 or (ch == 1 and gn != 5) or gn == 0)
+            gn := cr
             gs := s1
+            gk := ct
+            gm := m1
+        // marks of the correction so far
+        if cr == 0 and n1 == 6
+            f_put(k - 1, "")                         // B went too far: there was no correction
+        if gn == 6 or gn == 7 or gn == 8
+            f_put(k, gn == 6 ? "A" : gn == 7 ? "B" : "C")
+        if gn == 9
+            f_put(k - 1, "W")
+            f_put(k, "X")
+        if gn == 10 or gn == 11
+            f_put(k, gn == 10 ? "Y" : "X")
+        if gn == 12 or gn == 13 or gn == 14
+            f_put(k, gn == 12 ? "C" : gn == 13 ? "D" : "E")
+        if cr == 0 and (n1 == 9 or n1 == 11)
+            bool on = s1 * (v - array.get(zV, k - 2)) < 0
+            f_put(k - 1, on ? "X" : "")              // the last three held: no X, and a first three stays A-B-C
+            if n1 == 9 and not on
+                f_put(k - 2, "C")
+        if n1 == 11 and cr == 0 and s1 * (v - array.get(zV, k - 2)) < 0
+            f_put(k, "Z")
+    if gn == 5
+        for j = 1 to 5
+            f_put(k - 5 + j, str.tostring(j))
     array.push(zN, gn)
     array.push(zS, gs)
+    array.push(zK, gk)
+    array.push(zM, gm)
     if gn > 0
         Plan q = f_plan()
         float lx = math.log(x)
@@ -1044,6 +1171,7 @@ fill(plBtL, plBtH, color.new(colB, 90), "Past forecast: 80% band", fillgaps = tr
 plot(btF, "Past forecast", color.new(colB, 25), 1, display = dsp)
 plot(showMa and used ? flip : na, "Level that changes the signal", pos == 1 ? #26a69a : pos == -1 ? #ab47bc : ahead > 0 ? color.new(#b0bec5, 30) : color.new(#b0bec5, 75), 2, plot.style_stepline, display = dsp)
 bgcolor(showTr and used and zNow < -1 ? color.new(#26a69a, 90) : na, title = "Very cheap: below -1 sigma")
+bgcolor(showTr and used and zNow > 1 ? color.new(#ef5350, 88) : na, title = "Very expensive: above +1 sigma")
 plot(zNow, "Deviation from trend, sigma", display = display.data_window)
 plot(nOpen, "Open channels of 6", display = display.data_window)
 
@@ -1215,28 +1343,14 @@ if barstate.islast and showWave and not rewind and array.size(zV) > 1
     array.push(pts, chart.point.from_time(zg.d > 0 ? zg.hiT : zg.loT, zg.d > 0 ? zg.hiY : zg.loY))
     array.push(pts, chart.point.from_time(time, close))
     array.push(dPl, polyline.new(pts, xloc = xloc.bar_time, line_color = color.new(cW, 45), line_width = 1))
-    // the current count, then finished impulses before it that do not overlap
+    // marks of finished patterns in violet, of the pattern that runs in white
     int nc = zOut ? 0 : array.get(zN, K)
-    if nc > 0
-        for j = 1 to nc
-            f_mark(K - nc + j, j <= 5 ? str.tostring(j) : j == 6 ? "A" : "B", #ffffff)
-    int from = 0
-    int till = K - nc
-    if till >= 5
-        for k = 5 to till
-            if array.get(zN, k) == 5 and k - 5 >= from
-                for j = 1 to 5
-                    f_mark(k - 5 + j, str.tostring(j), cW)
-                from := k
-                if k + 1 <= till and array.get(zN, math.min(K, k + 1)) == 6
-                    f_mark(k + 1, "A", cW)
-                    from := k + 1
-                    if k + 2 <= till and array.get(zN, math.min(K, k + 2)) == 7
-                        f_mark(k + 2, "B", cW)
-                        from := k + 2
-                        if k + 3 <= till
-                            f_mark(k + 3, "C", cW)
-                            from := k + 3
+    int first = nc == 0 ? K + 1 : nc <= 5 ? K - nc + 1 : array.get(zM, K) + 1
+    for k = math.max(0, K - 180) to K
+        bool run = k >= first
+        string tx = run and nc < 5 ? str.tostring(k - first + 1) : array.get(zL, k)
+        if tx != ""
+            f_mark(k, tx, run ? #ffffff : cW)
 
 if barstate.islast and showHv and tfOk
     for i = 1 to 5
@@ -1393,9 +1507,9 @@ if barstate.islast and tblMode != "Hidden"
             bool zOk = not na(zNow1) and not zOut
             string wn = ""
             if zOk
-                int nw = array.last(zN)
-                wn := nw == 2 ? "3" : nw == 3 ? "4" : nw == 4 ? "5" : nw == 5 ? "A" : nw == 6 ? "B" : "C"
-            f_cell(0, 14, "Elliott waves (swings of " + str.tostring(100 * (zUp - 1), "0") + "%+)", #b39ddb, "Waves counted by the three classic rules on 4-hour closes, without hindsight. Information only: on history the waves did not make the signal more accurate, so they are not part of it.")
+                wn := array.get(RUN, array.last(zN))
+            string kd = zOk ? array.get(KIND, array.last(zK)) : ""
+            f_cell(0, 14, "Elliott waves (swings of " + str.tostring(100 * (zUp - 1), "0") + "%+)" + (kd == "" ? "" : ": " + kd), #b39ddb, "Impulse, diagonals, zigzag, flats, triangles, W-X-Y and W-X-Y-X-Z, counted by rule on 4-hour closes, without hindsight. Information only: on history the waves did not make the signal more accurate, so they are not part of it.")
             f_cell(1, 14, zOk ? "wave " + wn + (zNow1.d > 0 ? " up" : " down") : "no valid count", zOk ? cTxt : cDim)
             f_cell(2, 14, zOk ? "target " + f_num(math.exp(zNow1.goal)) + (zHit ? " reached" : "") : "", zOk and zNow1.d > 0 ? cGood : cBad, "Usual Fibonacci length of this wave")
             f_cell(3, 14, zOk ? (zNow1.d > 0 ? "fails below " : "fails above ") + f_num(math.exp(zNow1.stop)) : "", cDim, "Beyond this price the count breaks the rules")

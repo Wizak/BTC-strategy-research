@@ -119,15 +119,20 @@ Price channels watched on 4-hour closes, with their own scale on every chart: 5 
 
 ### Elliott waves
 
-The indicator counts waves by rule, at the scale of the chart (swings of 13, 28 and 65 %), and never redraws them: wave 2 holds above the
-start, wave 3 passes wave 1 and is not the shortest, wave 4 does not enter wave 1, wave 5 passes wave 3, then A-B-C. Targets are the usual
-Fibonacci lengths. They are shown for information and **do not enter the signal**, because on history they did not improve it
+The indicator counts waves by rule, at the scale of the chart (swings of 13, 28 and 65 %): impulses, contracting and expanding diagonals,
+zigzags, regular, expanded and running flats, triangles, double and triple threes (W-X-Y-X-Z). Swing points never move; letters can change
+while a pattern grows (the C of a first three becomes W). Targets are the usual Fibonacci lengths. Waves inside waves, and wave 4 as a
+triangle of the same scale, are not counted.
+
+They are shown for information and **do not enter the signal**, because on history they did not improve it
 (`results/15_timeframes_and_waves.txt`):
 
-- Five swings that obey the rules are as frequent in shuffled prices as in real ones (1D 7.3 % against 5.6 %, 1W 4.7 % against 6.1 %).
-- Targets were reached before the count failed in 54 % of 202 cases on 1D, where pure chance gives 54 %, and in 57 % against 52 % of 63 on 1W.
-- Buying only in waves 3 and 5 lowers the Sharpe ratio (1W: 1.65 to between 0.69 and 1.50). Skipping a BUY after five waves up, or while waves
-  3 and 5 run down, changes almost nothing or makes it worse.
+- Almost any price fits some pattern: 91, 85 and 83 % of swing points on 1D, 1W and 1M, and 88, 89 and 92 % on shuffled prices. Complete
+  five-wave moves are a little more frequent than in shuffled prices on 1D (9.7 against 7.4 %, 95 % limit 9.5), less frequent on 1W and 1M.
+- Targets were reached before the count failed in 58 % of 209 cases on 1D, where chance gives 55 %, in 59 against 55 % of 64 on 1W, and in 77
+  against 54 % of 13 on 1M. None of these is beyond chance, and on 1D and 1W the small edge before 2020 turned negative after it.
+- The signal was run without trades against the running wave, and without trades against the larger trend, at five scales on each chart. Not
+  one of the 30 variants is clearly better than the signal as it is, most are worse.
 
 What did not help (`results/14_what_did_not_help.txt`): ridge regression and gradient boosting on 40 features of 18 coins, trailing stops,
 profit targets, time stops, stablecoin supply. Every one of them left the Sharpe ratio where it was or lowered it. The signal is at the limit
@@ -212,7 +217,7 @@ Also fixed in v3:
 3. The first setting shows the full table, only its signal line, or hides it. First line of the table: the signal, the 4-hour close that changes it, and where that level will be in a week if the price makes no new
    high. Labels: past *BUY*, *SELL*, *SHORT* and *CLOSE* (on 1D the close of a short has no word, only price and result) with the price and the result; a star marks a BUY from a calm market. The stepped line is the level
    itself: the stop after BUY (green) or SHORT (purple), the breakout level while out (grey, faint while the forecast points down). Green background: below
-   -1 sigma, very cheap.
+   -1 sigma, very cheap; red: above +1 sigma, very expensive. Fibonacci multiples (0.618, 1.272, 1.618 sigma) as the limit gave no better signal.
 4. Blue: the forecast; the outlined cloud is the 80 % range. Dashed lines: levels with a 50, 25 and 10 % chance within 12 months.
    Orange: what was forecast for that week 12 months earlier. Grey, red, green: trend, +1 and -1 sigma as known at each bar.
 5. *Rewind* redraws the forecast as of any past date and lists what happened next.

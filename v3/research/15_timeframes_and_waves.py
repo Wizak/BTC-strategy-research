@@ -1,8 +1,7 @@
 """The signal at three scales (1D, 1W, 1M charts), on bars of 15 minutes to one day, and Elliott waves counted by rule.
 
 Run fetch_4h.py first. Costs 0.1 % per trade. Waves are counted on 4-hour closes without hindsight: a swing point exists from the
-close that confirms it. Rules: wave 2 holds above the start, wave 3 passes wave 1 and is not the shortest, wave 4 does not enter
-wave 1, wave 5 passes wave 3; then A-B-C. `python 15_timeframes_and_waves.py URL_OR_FOLDER/` also repeats the signal on other bars.
+close that confirms it. Patterns: impulse, diagonals, zigzag, three flats, triangles, double and triple threes (W-X-Y-X-Z). `python 15_timeframes_and_waves.py URL_OR_FOLDER/` also repeats the signal on other bars.
 """
 import importlib.util
 import os
@@ -11,7 +10,7 @@ import sys
 import numpy as np
 
 import fetch_4h
-from model import SCALES, breakout_signal, count_waves, swings, wave_plan
+from model import KINDS, RUNS, SCALES, breakout_signal, count_waves, swings, wave_plan
 
 spec = importlib.util.spec_from_file_location('s13', os.path.join(os.path.dirname(os.path.abspath(__file__)), '13_breakout_signal.py'))
 S = importlib.util.module_from_spec(spec)
@@ -26,37 +25,41 @@ def row(name, p):
 
 
 def forecasts(x, th, y0=0):
-    """(wave, reached its target before its limit, chance of that for a random walk) for every count"""
+    """(running wave, pattern, bar, reached its target before its limit, chance of that for a random walk) for every count"""
     P, R = swings(x, th), []
-    for k, (wave, s) in enumerate(count_waves(P)):
+    v = [p[2] for p in P]
+    for k, (n, s, kind, m) in enumerate(count_waves(P)):
         c = P[k][3]
-        if not wave or c < y0:
+        if not n or c < y0:
             continue
-        goal, stop, d = wave_plan([p[2] for p in P], k, wave, s)
+        goal, stop, d = wave_plan(v, k, n, s, kind, m)
         if (goal - x[c]) * d <= 0 or (x[c] - stop) * d <= 0:
             continue
         z = x[c + 1:]
         a, b = np.flatnonzero((z - goal) * d >= 0), np.flatnonzero((z - stop) * d <= 0)
         if len(a) or len(b):
-            R.append((wave, (a[0] if len(a) else 1e9) < (b[0] if len(b) else 1e9), abs(x[c] - stop) / abs(goal - stop)))
+            R.append((RUNS[n], KINDS[kind], c, (a[0] if len(a) else 1e9) < (b[0] if len(b) else 1e9), abs(x[c] - stop) / abs(goal - stop)))
     return R
 
 
-def waves_now(x, th):
-    """number of the wave that runs at every bar, with the sign of its impulse"""
+def directions(x, th):
+    """direction of the running wave and of the larger trend at every bar"""
     P = swings(x, th)
-    o = np.zeros(len(x), int)
-    for k, (wave, s) in enumerate(count_waves(P)):
-        o[P[k][3]:] = s * (wave if isinstance(wave, int) else 0)
-    return o
+    run, trend = np.zeros(len(x), int), np.zeros(len(x), int)
+    for k, (n, s, kind, m) in enumerate(count_waves(P)):
+        run[P[k][3]:], trend[P[k][3]:] = (0 if not n else s if n % 2 == 0 else -s), s
+    for o in (run, trend):
+        o[:P[0][3]] = 0
+    return run, trend
 
 
-def follow(b, ok):
-    """the signal, entered only where ok"""
-    o, p = np.zeros(len(b)), 0
-    for i in range(1, len(b)):
-        p = 0 if not b[i] else int(ok[i]) if not b[i - 1] else p
-        o[i] = p
+def follow(p, d):
+    """the signal without the trades that start against d"""
+    o, now = np.zeros(len(p)), 0
+    for i in range(1, len(p)):
+        if p[i] != p[i - 1]:
+            now = p[i] if d[i] * p[i] >= 0 else 0
+        o[i] = now
     return o
 
 
@@ -86,27 +89,30 @@ if __name__ == '__main__':
               (150, 210, 270, 330, 390, 450), (240, 336, 432, 528, 624, 720)):
         row('   channels of %d-%d days' % (w[0], w[-1]), breakout_signal(S.MODEL, S.C, S.T, windows=w)[0])
 
-    print('\nElliott waves: share of five swings in a row that obey the rules, real and shuffled prices (blocks of one day)')
+    print('\nElliott waves: share of swing points that fit some pattern, and those that complete five waves; real and shuffled prices (blocks of one day)')
     g, r = np.random.default_rng(0), np.diff(X)
     for n, th in SWING.items():
-        f = lambda z: np.mean([w == 5 for w, s in count_waves(swings(z, th))[5:]] or [0])
-        sh = [f(np.r_[0, np.cumsum(np.concatenate([r[i:i + 6] for i in 6 * g.permutation(len(r) // 6)]))]) for _ in range(100)]
-        print('   %s, swings of %2.0f%%+: real %4.1f%%   shuffled %4.1f%% (5-95%%: %.1f-%.1f)' % (n, 100 * (np.exp(th) - 1), 100 * f(X), 100 * np.mean(sh), 100 * np.quantile(sh, .05), 100 * np.quantile(sh, .95)))
+        f = lambda z: np.mean([(w[0] > 0, w[0] == 5) for w in count_waves(swings(z, th))[5:]] or [(0, 0)], 0) * 100
+        a, sh = f(X), np.array([f(np.r_[0, np.cumsum(np.concatenate([r[i:i + 6] for i in 6 * g.permutation(len(r) // 6)]))]) for _ in range(100)])
+        q = np.quantile(sh, (.05, .95), 0)
+        print('   %s, swings of %2.0f%%+: some pattern %2.0f%%, shuffled %2.0f%% (5-95%%: %.0f-%.0f)   five waves %4.1f%%, shuffled %4.1f%% (%.1f-%.1f)' % (n, 100 * (np.exp(th) - 1), a[0], sh[:, 0].mean(), q[0, 0], q[1, 0], a[1], sh[:, 1].mean(), q[0, 1], q[1, 1]))
     print('\nTarget reached before the count fails, against the chance of a random walk')
+    y20 = np.searchsorted(S.T, np.datetime64('2020-01-01'))
     for n, th in SWING.items():
         R = forecasts(X, th, Y13)
-        q, c = np.array([x[1] for x in R], float), np.array([x[2] for x in R])
-        d = '   '.join('%s: %d, %.0f/%.0f%%' % ('wave %s' % {2: 3, 3: 4, 4: 5, 5: 'A'}.get(w, w), sum(x[0] == w for x in R), 100 * np.mean([x[1] for x in R if x[0] == w]), 100 * np.mean([x[2] for x in R if x[0] == w]))
-                       for w in (2, 3, 4, 5, 'B', 'C') if any(x[0] == w for x in R))
-        print('   %s  all %3d: %.0f%% against %.0f%% (%.1f standard errors)   %s' % (n, len(R), 100 * q.mean(), 100 * c.mean(), (q - c).sum() / np.sqrt((c * (1 - c)).sum()), d))
+        part = lambda Q: '%d, %.0f against %.0f%%' % (len(Q), 100 * np.mean([x[3] for x in Q]), 100 * np.mean([x[4] for x in Q]))
+        err = lambda Q: sum(x[3] - x[4] for x in Q) / sum(x[4] * (1 - x[4]) for x in Q) ** .5
+        print('   %s  all %s (%+.1f standard errors; to 2019 %+.1f, from 2020 %+.1f)' % (n, part(R), err(R), err([x for x in R if x[2] < y20]), err([x for x in R if x[2] >= y20])))
+        for i, names in ((0, '345ABCDEXYZ'), (1, KINDS[1:])):
+            print('       ' + '   '.join('%s %s' % (w, part([x for x in R if x[i] == w])) for w in names if any(x[i] == w for x in R)))
     print('\nWaves inside the signal')
-    for n in ('1D', '1W'):
-        row(n + ' signal', B[n])
-        for th in (.08, .12, .18, .25):
-            w, t = waves_now(X, th), '   swings of %2.0f%%+: ' % (100 * (np.exp(th) - 1))
-            row(t + 'no BUY after five up', follow(B[n], w != 5))
-            row(t + 'BUY in wave 3, 5 only', follow(B[n], (w == 2) | (w == 4)))
-            row(t + 'no BUY in 3, 5 down', follow(B[n], (w != -2) & (w != -4)))
+    for n in ('1D', '1W', '1M'):
+        p = 1. * B[n] - U[n]
+        row(n + ' signal', p)
+        for th in (.08, .12, .18, .25, .35):
+            run, trend = directions(X, th)
+            row('   %2.0f%%+: no trade against the wave' % (100 * (np.exp(th) - 1)), follow(p, run))
+            row('         no trade against the trend', follow(p, trend))
 
     if len(sys.argv) > 1:
         print('\nThe 1W signal on other bars, average of several starting times: per year, worst fall, Sharpe, trades won')
