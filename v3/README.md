@@ -11,9 +11,9 @@ There are no random candles, no manual scenario and no start price to type in.
 | [`results/`](./results) | Output of every script, data to 2026-12-27 |
 | [`results/forecast_log.csv`](./results/forecast_log.csv) | Forecasts written down before the outcome exists |
 
-![v3.1 on 1 January 2027](./preview.png)
+![v3.3 on 1 January 2027](./preview.png)
 
-*Version 3.1: the BUY and SELL signal with the result of every past trade, the forecast cloud, and how far the price can go within 12
+*Version 3.3: the BUY and SELL signal with the result of every past trade, the forecast cloud, and how far the price can go within 12
 months. Drawn from the indicator's own output outside TradingView.*
 
 ![v3 rewound to November 2025](./preview_rewind.png)
@@ -74,20 +74,38 @@ Plain-language numbers of the table (`results/07_signals.txt`), stated from 2016
 
 ### Trade signal
 
-BUY after a weekly close above the 20-week average while the price is below +1 sigma of the model's trend; otherwise SELL, which means
-cash and not a short (`results/08_trading_rule.txt`; weekly closes, 0.1 % per trade).
+BUY when trend and forecast agree: the price above its average, the 6-month forecast above the price, and the price below +1 sigma of the
+trend. Otherwise SELL, which means cash. Checked at every daily close, 0.1 % per trade (`results/12_daily_entry.txt`).
 
-| | 2014-2019 | 2020-2026 | 2014-2026 |
+- Six months is the shortest horizon at which the forecast has skill.
+- The length of the average is not set: every week it is the one of 4, 7, 10, 15, 20, 30 and 50 weeks with the best Sharpe ratio on all earlier
+  weeks (10 until 2020, 7 since 2021).
+- Inside a week the average, the forecast and the trend are those of the last weekly close, so the levels are known in advance. A daily close
+  has to pass the average by half of the weekly volatility. At the weekly close the average itself decides.
+- An open position is not closed because the forecast moved by less than the same half of the weekly volatility.
+
+| Per year, worst fall, Sharpe | 2014-2019 | 2020-2026 | 2014-2026 |
 |---|---|---|---|
-| Rule: per year, worst fall, Sharpe | +71 %, -36 %, 1.30 | +28 %, -34 %, 0.86 | +47 %, -36 %, 1.09 |
-| Holding | +42 %, -83 %, 0.83 | +31 %, -75 %, 0.76 | +36 %, -83 %, 0.79 |
+| Holding | +46 %, -84 %, 0.88 | +32 %, -77 %, 0.77 | +38 %, -84 %, 0.82 |
+| Same rule, weekly closes only (`11_signal.txt`) | +71 %, -41 %, 1.44 | +44 %, -36 %, 1.32 | +56 %, -41 %, 1.36 |
+| **Signal** | +58 %, -41 %, 1.24 | +58 %, -30 %, 1.62 | +58 %, -41 %, 1.39 |
+| Signal with SHORT (option) | +55 %, -56 %, 1.09 | +66 %, -48 %, 1.45 | +61 %, -56 %, 1.25 |
 
-- 23 closed trades, 43 % won, average win +149 %, average loss -11 %. Most trades lose a little; a few pay for everything. The rule lags
-  holding in the strongest years (2017, 2020, 2021, 2023, 2024) and loses far less in the bad ones (2014, 2018, 2022, 2026).
-- All 28 variants with averages of 10 to 50 weeks and limits of +0.5 sigma and up beat holding on Sharpe ratio.
-- On 400 shuffled histories without trends the same advantage appears with p = 0.002; against the best of 16 variants, p = 0.012.
-- Leverage of 2 raises the worst fall to -65 %. Entering only on above-usual volume earns slightly more with a worst fall of -67 %, and
-  volume differs between symbols; not used.
+| Bear markets, top to bottom | 2014 | 2018 | 2022 | 2025-26 |
+|---|---|---|---|---|
+| Holding | -78 % | -83 % | -74 % | -60 % |
+| **Signal** | -6 % | 0 % | -11 % | +18 % |
+| Signal with SHORT | -6 % | +5 % | +12 % | +58 % |
+
+- 45 closed trades, 53 % won, average win +43 %, average loss -7 %. CRYPTO:BTCUSD on TradingView shows 50 trades, +61 % a year, worst fall -44 %.
+- On price feeds 1 % apart: +57 % a year (80 % of cases +50 to +61 %), +61 % since 2020 (+56 to +68 %).
+- On 300 shuffled histories the advantage over holding has p = 0.003. The advantage of daily over weekly closes is not proven (p = 0.38): it is
+  clear since 2020 and absent before. Daily closes were chosen because they put the entry inside the impulse candle.
+- SHORT (below the average and the forecast points down) is off by default: a deeper worst fall for about the same return.
+- **An impulse cannot be seen before it starts.** After quiet weeks the price rose as often as after any other (54 % against 55 %) and moved no
+  further. With the forecast up but the price still under the level, the next 28 days brought +2.8 %; after BUY, +9.2 %.
+- How it got here: the first rule (always 20 weeks, no forecast, `08_trading_rule.txt`) bought bear-market rallies while the model itself was
+  forecasting a fall: -34 % in 2025-26.
 
 ### What else has worked in Bitcoin
 
@@ -98,12 +116,12 @@ Twenty-odd textbook rules with textbook settings on daily closes, 2014-2026 (`re
 |---|---|---|
 | Trend: averages, breakouts, momentum, MACD | 0.77 - 1.28 | The only family that works as a whole |
 | Buying weakness: RSI, Bollinger bands, buying falls | 0.03 - 0.50 | Worse than holding |
-| Shorts: under the 200-day or 20-week average, also only when expensive | -0.11 - -0.06 | Lose money |
+| Plain shorts: under the 200-day or 20-week average, also only when expensive | -0.11 - -0.06 | Lose money |
 | MVRV, hash rate, out from May to September | 0.72 - 0.91 | About the same as holding |
 | 500 days before to 500 days after a halving | 1.29 | Three cycles, and a rule found afterwards |
 
 - The timing of most trend rules is unlikely to be luck on its own (p < 0.03 against the same positions shifted in time). Against the best
-  of all rules only the 50-day average stays under 5 %. The v3 rule is inside this family, not the best of it: p = 0.003 and 0.117.
+  of all rules only the 50-day average stays under 5 %. The first rule of v3 is inside this family, not the best of it: p = 0.003 and 0.117.
 - **Fibonacci levels are not special.** Pullbacks end near 0.236 / 0.382 / 0.5 / 0.618 / 0.786 as often as near random levels (21-35 % against
   26-27 %). Buying at them gives the same edge over chance as buying at the levels between them, +5 points.
 - **RSI carries information, but the opposite of the textbook** (`results/10_rsi_volume_divergence.txt`). 28 days after RSI above 70 the price
@@ -160,8 +178,8 @@ Also fixed in v3:
 
 1. TradingView, `CRYPTO:BTCUSD`, `INDEX:BTCUSD` or `BITSTAMP:BTCUSD`, ordinary candles, timeframe 1W, log scale.
 2. Pine Editor: paste the script, *Add to chart*.
-3. First line of the table: the signal and the weekly close that changes it. Labels on the chart: past *BUY* and *SELL* with the result of
-   each trade. The 20-week average is green after a BUY.
+3. First line of the table: the signal and the daily close that changes it. Labels on the chart: past *BUY* and *SELL* with the result of
+   each trade. The average behind the signal is green after a BUY.
 4. Blue: the forecast; the outlined cloud is the 80 % range. Dashed lines: levels with a 50, 25 and 10 % chance within 12 months.
    Orange: what was forecast for that week 12 months earlier. Grey, red, green: trend, +1 and -1 sigma as known at each bar.
 5. *Rewind* redraws the forecast as of any past date and lists what happened next.
@@ -176,7 +194,7 @@ Past drawings do not repaint. The last, unfinished bar moves with the price.
   `04_forecast.py` from time to time and compare.
 - Chances near 0 or 100 % are less certain than they look. The indicator prints "<7 %" instead of 0 % at one year, because about
   14 independent windows cannot support more.
-- The trade signal assumes execution at the weekly close and ignores funding, taxes and interest on cash. Several other rules were looked at
+- The trade signal assumes execution at the daily close and ignores funding, taxes and interest on cash. Several other rules were looked at
   before it was chosen.
 - The model sees price, time and supply. It does not see rates, flows, regulation or breaks in cryptography.
 - Checked on 1 January 2027: compiles and runs on TradingView (`CRYPTO:BTCUSD`, free plan, about 1.3 s per recalculation).
@@ -196,6 +214,8 @@ python 07_signals.py
 python 08_trading_rule.py
 python 09_what_works.py
 python 10_rsi_volume_divergence.py
+python 11_signal.py
+python 12_daily_entry.py
 python 04_forecast.py     # prints the forecast and appends it to the log
 ```
 
