@@ -13,7 +13,7 @@ There are no random candles, no manual scenario and no start price to type in.
 
 ![v3.1 on 1 January 2027](./preview.png)
 
-*Version 3.1: the trade signal with past entries, exits and results, the forecast cloud, and how far the price can go within 12
+*Version 3.1: the BUY and SELL signal with the result of every past trade, the forecast cloud, and how far the price can go within 12
 months. Drawn from the indicator's own output outside TradingView.*
 
 ![v3 rewound to November 2025](./preview_rewind.png)
@@ -74,8 +74,8 @@ Plain-language numbers of the table (`results/07_signals.txt`), stated from 2016
 
 ### Trade signal
 
-Long after a weekly close above the 20-week average while the price is below +1 sigma of the model's trend; otherwise out
-(`results/08_trading_rule.txt`; weekly closes, 0.1 % per trade).
+BUY after a weekly close above the 20-week average while the price is below +1 sigma of the model's trend; otherwise SELL, which means
+cash and not a short (`results/08_trading_rule.txt`; weekly closes, 0.1 % per trade).
 
 | | 2014-2019 | 2020-2026 | 2014-2026 |
 |---|---|---|---|
@@ -86,8 +86,26 @@ Long after a weekly close above the 20-week average while the price is below +1 
   holding in the strongest years (2017, 2020, 2021, 2023, 2024) and loses far less in the bad ones (2014, 2018, 2022, 2026).
 - All 28 variants with averages of 10 to 50 weeks and limits of +0.5 sigma and up beat holding on Sharpe ratio.
 - On 400 shuffled histories without trends the same advantage appears with p = 0.002; against the best of 16 variants, p = 0.012.
-- RSI 14 (buy under 30, sell over 70): +5 % a year. Shorting below the average: loses in most versions. Leverage of 2 raises the
-  worst fall to -65 %. Entering only on above-usual volume helps slightly and is not used, because volume differs between symbols.
+- Leverage of 2 raises the worst fall to -65 %. Entering only on above-usual volume earns slightly more with a worst fall of -67 %, and
+  volume differs between symbols; not used.
+
+### What else has worked in Bitcoin
+
+Twenty-odd textbook rules with textbook settings on daily closes, 2014-2026 (`results/09_what_works.txt`). Holding: +38 % a year, worst fall
+-84 %, Sharpe 0.82.
+
+| Family | Sharpe | Verdict |
+|---|---|---|
+| Trend: averages, breakouts, momentum, MACD | 0.77 - 1.28 | The only family that works as a whole |
+| Buying weakness: RSI, Bollinger bands, buying falls | 0.03 - 0.50 | Worse than holding |
+| Shorts: under the 200-day or 20-week average, also only when expensive | -0.11 - -0.06 | Lose money |
+| MVRV, hash rate, out from May to September | 0.72 - 0.91 | About the same as holding |
+| 500 days before to 500 days after a halving | 1.29 | Three cycles, and a rule found afterwards |
+
+- The timing of most trend rules is unlikely to be luck on its own (p < 0.03 against the same positions shifted in time). Against the best
+  of all rules only the 50-day average stays under 5 %. The v3 rule is inside this family, not the best of it: p = 0.003 and 0.117.
+- **Fibonacci levels are not special.** Pullbacks end near 0.236 / 0.382 / 0.5 / 0.618 / 0.786 as often as near random levels (21-35 % against
+  26-27 %). Buying at them gives the same edge over chance as buying at the levels between them, +5 points.
 
 ## 3. Is it an accident of the design?
 
@@ -137,8 +155,8 @@ Also fixed in v3:
 
 1. TradingView, `CRYPTO:BTCUSD`, `INDEX:BTCUSD` or `BITSTAMP:BTCUSD`, ordinary candles, timeframe 1W, log scale.
 2. Pine Editor: paste the script, *Add to chart*.
-3. First line of the table: the signal and the level that changes it. Green *LONG* labels are past entries; labels with a percentage are
-   exits and their results. The 20-week average is green while long.
+3. First line of the table: the signal and the weekly close that changes it. Labels on the chart: past *BUY* and *SELL* with the result of
+   each trade. The 20-week average is green after a BUY.
 4. Blue: the forecast; the outlined cloud is the 80 % range. Dashed lines: levels with a 50, 25 and 10 % chance within 12 months.
    Orange: what was forecast for that week 12 months earlier. Grey, red, green: trend, +1 and -1 sigma as known at each bar.
 5. *Rewind* redraws the forecast as of any past date and lists what happened next.
@@ -171,6 +189,7 @@ python 05_synthetic_markets.py
 python 06_tournament.py   # also needs scikit-learn
 python 07_signals.py
 python 08_trading_rule.py
+python 09_what_works.py
 python 04_forecast.py     # prints the forecast and appends it to the log
 ```
 
