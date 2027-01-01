@@ -1,0 +1,23 @@
+RMSE log10 at 4/13/26/52/104 weeks made 2014-2019                 |  made from 2020
+v3                                 0.091 0.186 0.274 0.394 0.431  |  0.079 0.146 0.174 0.206 0.156
+Alone
+   momentum                        0.088 0.200 0.338 0.676 0.934  |  0.078 0.156 0.226 0.389 0.476
+   asymmetric reversion            0.091 0.205 0.319 0.453 0.389  |  0.078 0.142 0.185 0.240 0.149
+   analogues                       0.096 0.235 0.383 0.659 0.615  |  0.080 0.162 0.252 0.455 0.499
+   damped local trend              0.086 0.193 0.338 0.506 0.766  |  0.079 0.155 0.225 0.390 0.467
+   log-periodic waves              0.086 0.174 0.259 0.357 0.539  |  0.085 0.176 0.271 0.443 0.447
+   gradient boosting               0.090 0.207 0.357 0.487 0.476  |  0.076 0.135 0.158 0.267 0.360
+   Gaussian process                0.321 0.357 0.389 0.423 0.405  |  0.235 0.238 0.242 0.265 0.231
+Added to v3
+   + momentum                      0.090 0.186 0.269 0.375 0.423  |  0.078 0.146 0.177 0.212 0.165
+   + asymmetric reversion          0.091 0.188 0.279 0.428 0.413  |  0.078 0.144 0.168 0.204 0.144
+   + analogues                     0.091 0.190 0.285 0.429 0.416  |  0.078 0.145 0.176 0.220 0.176
+   + damped local trend            0.090 0.186 0.274 0.368 0.437  |  0.078 0.147 0.177 0.224 0.169
+   + log-periodic waves            0.090 0.179 0.245 0.385 0.469  |  0.079 0.147 0.179 0.246 0.179
+   + gradient boosting             0.091 0.185 0.281 0.411 0.411  |  0.078 0.141 0.167 0.207 0.166
+   + Gaussian process              0.088 0.180 0.279 0.396 0.418  |  0.078 0.144 0.169 0.203 0.158
+   + all seven                     0.088 0.180 0.271 0.422 0.415  |  0.077 0.140 0.173 0.251 0.184
+Best of all twelve, chosen in hindsight for every cell
+   best single forecaster          0.086 0.174 0.259 0.357 0.389  |  0.076 0.135 0.158 0.240 0.149
+   winners, made 2014-2019: damped local trend, log-periodic waves, log-periodic waves, log-periodic waves, asymmetric reversion
+   winners, made from 2020: gradient boosting, gradient boosting, gradient boosting, asymmetric reversion, asymmetric reversion

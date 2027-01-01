@@ -1,0 +1,9 @@
+300 synthetic histories of each kind. Skill = 1 - MSE / MSE of "no change"; direction = hit rate minus the better constant guess
+                26 w skill  direction    52 w skill  direction   104 w skill  direction
+real history         +0.22      +0.16         +0.43      +0.13         +0.71      +0.09
+era blocks           +0.05      -0.00         +0.15      +0.00         +0.36      +0.00   median
+                     +0.20      +0.06         +0.46      +0.07         +0.75      +0.05   95th pct
+                     +0.04      +0.00         +0.08      +0.01         +0.08      +0.02   p-value
+free blocks          -0.03      -0.26         -0.05      -0.35         -0.06      -0.43   median
+                     +0.06      -0.00         +0.17      +0.01         +0.42      +0.01   95th pct
+                     +0.01      +0.00         +0.01      +0.01         +0.01      +0.01   p-value

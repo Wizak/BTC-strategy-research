@@ -50,8 +50,8 @@ Forecasts made every week since 2014, each with data up to that week (`results/0
 | Non-overlapping tests | 168 | 51 | 25 | 12 | 5 |
 
 - **Up to three months there is no skill.** The table on the chart says so.
-- **From one year the gain over both naive forecasts is clear**, and v3 beat "no change" in every origin year but 2014.
-  At six months it is likely but its interval includes zero.
+- **From one year v3 beats both naive forecasts**, and it beat "no change" in every origin year but 2014. At six months the
+  interval still includes zero. Part of the gain is not foresight; see the synthetic markets in section 3.
 - An error of 0.317 is a factor of 2.1 at one year over the whole sample; 0.196 (a factor of 1.6) since 2020.
 
 Chances of reaching a level, 6306 past statements: Brier score 0.152, against 0.203 for the past frequency of the same move.
@@ -71,6 +71,16 @@ Chances of reaching a level, 6306 past statements: Brier score 0.152, against 0.
 - **Start of the history matters.** With prices from April or August 2011 instead of July 2010 the one-year squared error is only 30 % or
   27 % below "no change" (43 % with the full history), the two-year one 33 % or 11 % (71 %), and today's two-year forecast is 112k or
   95k instead of 136k. Since 2017 the gain is there for every start, but treat the two-year number as a wide guess.
+- **Synthetic markets with nothing to predict** (`results/05_synthetic_markets.txt`). Real weekly changes are reordered inside
+  five eras, which removes reversion and cycles but keeps the slowdown of growth. The same procedure still shows a median gain
+  in squared error of 15 % at one year and 36 % at two, because its trends pick up the slowdown. The real gains (43 % and 71 %) are larger
+  than in about 92 % of such histories (p = 0.08 for both); the direction hit rate is stronger evidence (p = 0.01 and 0.02).
+  Read the evidence for real foresight as moderate, not strong.
+- **Other kinds of mathematics do not help** (`results/06_tournament.txt`). Momentum, asymmetric reversion, historical analogues, a
+  damped local trend, log-periodic waves, a Gaussian process and gradient boosting were refitted at every origin and added to
+  v3. None improves the forecast consistently before and after 2020. All seven together raise the one-year error from 0.206 to 0.251 after
+  2020. Log-periodic waves were the best single method before 2020 and among the worst after it; for boosting it is the other way round. Even the
+  best single method picked in hindsight stays close to v3, so price history alone has little more to give.
 - Lookahead: replacing all prices after a week with noise changes nothing before it.
 
 ## 4. Audit of v2
@@ -123,6 +133,8 @@ python fetch_data.py      # Coin Metrics daily closes + ../data/btc_tail.csv
 python 01_backtest.py
 python 02_robustness.py
 python 03_v2_audit.py     # needs v2/data: run ../../v2/research/fetch_data.py first
+python 05_synthetic_markets.py
+python 06_tournament.py   # also needs scikit-learn
 python 04_forecast.py     # prints the forecast and appends it to the log
 ```
 
