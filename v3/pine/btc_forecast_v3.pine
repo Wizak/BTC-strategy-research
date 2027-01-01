@@ -1,5 +1,9 @@
 //@version=6
-// BTC Forecast v3 - a self-fitting weekly forecast with its backtest on the chart.
+// BTC Forecast v3.1 - a self-fitting weekly forecast with its backtest on the chart.
+// Answers at a glance: where the price is likely to go, how far it can fall or rise, whether it is cheap, and whether
+// the low is in. Every chance comes from the model's own past errors and was checked on history.
+// Trade signal: BUY after a weekly close above the 20-week average while the price is not very expensive (below +1 sigma
+// of the model's trend); otherwise SELL, which means cash and not a short: shorts lost money in the tests.
 //
 // Trends, cycle shape, weights, shrinkage and bands are re-estimated on every weekly bar from the bars before it; no
 // price level, target or scenario is typed in. Built-in facts: halving dates, the supply schedule, and weekly closes of
@@ -10,16 +14,22 @@
 // weighted by their own past accuracy. Bands and chances come from the model's own past errors.
 // Method, tests and the Python reference: https://github.com/Wizak/BTC-strategy-research (v3/)
 // Use on 1W with a BTC/USD symbol whose history starts by 2011: CRYPTO:BTCUSD, INDEX:BTCUSD or BITSTAMP:BTCUSD.
-indicator("BTC Forecast v3", "BTC v3", overlay = true, max_polylines_count = 20, max_labels_count = 50, max_lines_count = 50)
+indicator("BTC Forecast v3.1", "BTC v3.1", overlay = true, max_polylines_count = 30, max_labels_count = 200, max_lines_count = 50)
 
 // ---------- Inputs ----------
 string G1 = "Forecast"
 bool   showPath = input.bool(true, "Forecast line", group = G1)
-bool   showFan  = input.bool(true, "50% and 80% bands", group = G1)
+bool   showFan  = input.bool(true, "Cloud of likely prices (30% to 90%, edge = 80%)", group = G1)
+bool   showTgt  = input.bool(true, "How far it can go in 12 months (chance 50%, 25%, 10%)", group = G1)
 float  userLvl  = input.price(32000, "Your level: chance to close below / above it", group = G1)
+
+string G5 = "Trade signal"
+bool   showSig  = input.bool(true, "BUY and SELL with results", group = G5)
+bool   showMa   = input.bool(true, "20-week average (green after BUY)", group = G5)
 
 string G2 = "Backtest on the chart"
 string btSel    = input.string("12 months", "Show past forecasts made this long ago", options = ["Off", "3 months", "6 months", "12 months", "24 months"], group = G2)
+bool   showBtB  = input.bool(false, "... with their 80% band", group = G2)
 bool   rewind   = input.bool(false, "Rewind: redraw the forecast as it was on a past date", group = G2)
 int    rewindT  = input.time(timestamp("02 Jan 2023 00:00 +0000"), "Rewind date (drag the line on the chart)", group = G2)
 
@@ -31,6 +41,7 @@ string G4 = "Style"
 color  colF     = input.color(#4dd0e1, "Forecast", inline = "c", group = G4)
 color  colB     = input.color(#ffb74d, "Past forecasts", inline = "c", group = G4)
 color  colT     = input.color(#9e9e9e, "Trend", inline = "c", group = G4)
+bool   showScore = input.bool(false, "Backtest scores (second table)", group = G4)
 bool   showTbl  = input.bool(true, "Table", inline = "t", group = G4)
 string tblPos   = input.string("Bottom right", "", options = ["Top right", "Bottom right", "Top left", "Bottom left", "Middle left"], inline = "t", group = G4)
 string tblSize  = input.string("Small", "", options = ["Tiny", "Small", "Normal"], inline = "t", group = G4)
@@ -106,6 +117,7 @@ f_quant(array<float> a, float q) =>
     v + (array.get(a, i + 1) - v) * (p - i)
 
 f_price(float logp) => math.pow(10, logp)
+f_sgn(float x) => (x > 0 ? "+" : "") + str.tostring(x, "0")
 
 // ---------- State ----------
 type Rec
@@ -119,6 +131,8 @@ type Rec
     array<float> hi         // highest scaled error
     array<float> b10        // 80% band at the shown horizons
     array<float> b90
+    float        dev        // log10 close minus trend
+    float        z          // the same in sigma of its own past: how cheap or expensive
 
 var array<Rec>   recs = array.new<Rec>()
 var array<float> aY = array.new<float>()    // log10 close
@@ -157,6 +171,10 @@ var array<int>   nHit = array.new<int>(NS, 0)
 var array<int>   nUp = array.new<int>(NS, 0)
 var array<int>   nBand = array.new<int>(NS, 0)
 var array<int>   nIn = array.new<int>(NS, 0)
+// running sums of the deviation from trend
+var float vN = 0.0
+var float vS = 0.0
+var float vSS = 0.0
 var bool gaps = false
 var int  firstT = na
 
@@ -315,14 +333,6 @@ if used
         float tS = aaS + bS * si
         float tL = aaL + bL * li
         trend := 0.5 * (tS + tL)
-        // spread of price around the average of the two trends
-        float vY = sYY / sN - (sY / sN) * (sY / sN)
-        float cSY = sSY / sN - sS * sY / (sN * sN)
-        float cLY = sLY / sN - sL * sY / (sN * sN)
-        float vS = sSS / sN - (sS / sN) * (sS / sN)
-        float vL = sLL / sN - (sL / sN) * (sL / sN)
-        float cSL = sSL / sN - sS * sL / (sN * sN)
-        sigma := math.sqrt(math.max(0.0, vY - bS * cSY - bL * cLY + 0.25 * bS * bS * vS + 0.25 * bL * bL * vL + 0.5 * bS * bL * cSL))
         // volatility of the last 104 weekly changes
         int nv = math.min(104, i)
         float m1 = (y - array.get(aY, i - nv)) / nv
@@ -333,7 +343,13 @@ if used
         float vol = math.sqrt(m2 / nv)
 
         // 5. today's forecasts
-        Rec n = Rec.new(time, y, vol, array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>())
+        Rec n = Rec.new(time, y, vol, array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), array.new<float>(), y - trend, na)
+        vN += 1
+        vS += n.dev
+        vSS += n.dev * n.dev
+        if vN > 52
+            sigma := math.sqrt(vSS / vN - (vS / vN) * (vS / vN))
+            n.z := n.dev / sigma
         float pS = nCyc > 0 ? f_cycle(pi, true, aaS, bS) : 0.0
         float pL = nCyc > 0 ? f_cycle(pi, false, aaL, bL) : 0.0
         for k = 0 to NK - 1
@@ -381,39 +397,68 @@ if used
                     btLo := f_price(array.get(o.b10, btS))
                     btHi := f_price(array.get(o.b90, btS))
 
+// ---------- Trade signal, decided on closed weeks only ----------
+float ma20 = ta.sma(close, 20)
+float zNow = (math.log10(close) - trend) / sigma
+var bool  inPos = false
+var float entry = na
+var float sold = na
+var int   nTr = 0
+var int   nWin = 0
+var float sumWin = 0.0
+var float sumLoss = 0.0
+var float eq = 1.0          // growth of 1 with the rule, 0.1% cost per trade
+var float eqMax = 1.0
+var float ddR = 0.0
+var float hold = 1.0        // the same for holding
+var float holdMax = 1.0
+var float ddH = 0.0
+var int   sigT0 = na
+if used and barstate.isconfirmed and time >= timestamp("UTC", 2013, 12, 30, 0, 0)
+    if na(sigT0)
+        sigT0 := time
+    else
+        hold *= close / close[1]
+        if inPos
+            eq *= close / close[1]
+    bool want = close > ma20 and zNow < 1
+    if want and not inPos
+        inPos := true
+        entry := close
+        eq *= 0.999
+        if showSig
+            label.new(time, low, "BUY", xloc = xloc.bar_time, style = label.style_label_up, color = color.new(#26a69a, 10), textcolor = color.white, size = size.tiny, tooltip = "BUY at the weekly close " + str.tostring(close, "#,##0"))
+    else if inPos and not want
+        inPos := false
+        sold := close
+        eq *= 0.999
+        float res = close / entry - 1
+        nTr += 1
+        if res > 0
+            nWin += 1
+            sumWin += res
+        else
+            sumLoss += res
+        if showSig
+            label.new(time, high, "SELL " + (res > 0 ? "+" : "") + str.tostring(100 * res, "0") + "%", xloc = xloc.bar_time, style = label.style_label_down, color = color.new(#ef5350, 10), textcolor = color.white, size = size.tiny, tooltip = "SELL at the weekly close " + str.tostring(close, "#,##0") + ", bought at " + str.tostring(entry, "#,##0"))
+    eqMax := math.max(eqMax, eq)
+    holdMax := math.max(holdMax, hold)
+    ddR := math.min(ddR, eq / eqMax - 1)
+    ddH := math.min(ddH, hold / holdMax - 1)
+
 // ---------- Plots ----------
 dsp = display.pane + display.data_window            // no price labels on the scale
-float pT = showTr ? f_price(trend) : na
-plot(pT, "Trend", color.new(colT, 10), 2, display = dsp)
-plot(showTr ? f_price(trend + sigma) : na, "+1 sigma", color.new(#ef5350, 45), 1, display = dsp)
-plot(showTr ? f_price(trend + 2 * sigma) : na, "+2 sigma", color.new(#ef5350, 65), 1, display = dsp)
-plot(showTr ? f_price(trend - sigma) : na, "-1 sigma", color.new(#26a69a, 45), 1, display = dsp)
-plot(showTr ? f_price(trend - 2 * sigma) : na, "-2 sigma", color.new(#26a69a, 65), 1, display = dsp)
-plBtL = plot(btLo, "Past forecast: 80% band, low", color.new(colB, 75), 1, display = dsp)
-plBtH = plot(btHi, "Past forecast: 80% band, high", color.new(colB, 75), 1, display = dsp)
+plot(showTr ? f_price(trend) : na, "Trend", color.new(colT, 10), 2, display = dsp)
+plot(showTr ? f_price(trend + sigma) : na, "Very expensive above (+1 sigma)", color.new(#ef5350, 35), 1, display = dsp)
+plot(showTr ? f_price(trend - sigma) : na, "Very cheap below (-1 sigma)", color.new(#26a69a, 35), 1, display = dsp)
+plBtL = plot(showBtB ? btLo : na, "Past forecast: 80% band, low", color.new(colB, 75), 1, display = dsp)
+plBtH = plot(showBtB ? btHi : na, "Past forecast: 80% band, high", color.new(colB, 75), 1, display = dsp)
 fill(plBtL, plBtH, color.new(colB, 90), "Past forecast: 80% band")
-plot(btF, "Past forecast", colB, 2, display = dsp)
-plot((math.log10(close) - trend) / sigma, "Deviation from trend, sigma", display = display.data_window)
+plot(btF, "Past forecast", color.new(colB, 25), 1, display = dsp)
+plot(showMa and used ? ma20 : na, "20-week average", inPos ? #26a69a : color.new(#b0bec5, 30), 2, display = dsp)
+plot(zNow, "Deviation from trend, sigma", display = display.data_window)
 
-// ---------- Forecast drawing ----------
-var array<polyline> dPl = array.new<polyline>()
-var array<label> dLb = array.new<label>()
-var array<line> dLn = array.new<line>()
-
-// closed polygon between two quantiles of the forecast made at record r
-f_band(Rec o, array<float> lo, array<float> hi, color c) =>
-    array<chart.point> pts = array.new<chart.point>()
-    array.push(pts, chart.point.from_time(o.t, f_price(o.y)))
-    int n = array.size(lo)
-    for k = 0 to n - 1
-        array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(hi, k))))
-    for k = n - 1 to 0
-        array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(lo, k))))
-    array.push(dPl, polyline.new(pts, closed = true, xloc = xloc.bar_time, line_color = color.new(c, 100), fill_color = c, line_width = 1))
-
-f_months(int h) => h == 4 ? "1 month" : h == 13 ? "3 months" : h == 26 ? "6 months" : h == 52 ? "12 months" : "24 months"
-f_num(float p) => p >= 1000000 ? str.tostring(p / 1000000, "0.00") + "M" : p >= 10000 ? str.tostring(p / 1000, "0.0") + "k" : str.tostring(p, "#,##0")
-
+// ---------- Reading the forecast made at record R ----------
 int R = array.size(recs) - 1
 if rewind and barstate.islast and R > 0
     int pick = 0
@@ -423,6 +468,71 @@ if rewind and barstate.islast and R > 0
             pick := j
     R := pick
 
+f_months(int h) => h == 4 ? "1 month" : h == 13 ? "3 months" : h == 26 ? "6 months" : h == 52 ? "12 months" : "24 months"
+f_num(float p) => p >= 1000000 ? str.tostring(p / 1000000, "0.00") + "M" : p >= 100000 ? str.tostring(p / 1000, "0") + "k" : p >= 10000 ? str.tostring(p / 1000, "0.0") + "k" : str.tostring(p, "#,##0")
+
+// a chance in %, never more certain than the number of non-overlapping past windows supports
+f_pct(float share, int n, int h) =>
+    float fl = n > 0 ? 100.0 * h / n : 100.0
+    float pr = 100.0 * share
+    n < 5 * h ? "-" : pr < fl ? "<" + str.tostring(fl, "0") + "%" : pr > 100 - fl ? ">" + str.tostring(100 - fl, "0") + "%" : str.tostring(pr, "0") + "%"
+
+// number of errors of knot k known at record R
+f_known(int k) => math.max(0, math.min(array.size(array.get(errs, k).v), R - array.get(KN, k) + 1))
+
+// share of past errors that leave the price above today's after the horizon of knot k
+f_up(Rec o, int k) =>
+    Errs ek = array.get(errs, k)
+    int n = f_known(k)
+    int c = 0
+    if n > 0
+        for j = 0 to n - 1
+            if array.get(o.f, k) + array.get(ek.v, j) * o.vol > o.y
+                c += 1
+    n > 0 ? c / (n * 1.0) : na
+
+// lowest (highest) weekly close up to knot kMax, one value per past origin, sorted
+f_ends(Rec o, bool low, int kMax) =>
+    array<float> ends = array.new<float>()
+    int last = R - array.get(KN, kMax)
+    if last >= 0
+        for j = 0 to last
+            Rec p = array.get(recs, j)
+            if array.size(p.lo) > kMax
+                float e = low ? 1e10 : -1e10
+                for k = 0 to kMax
+                    float f = 0.5 * (array.get(o.f, k) + (k == 0 ? o.y : array.get(o.f, k - 1)))
+                    e := low ? math.min(e, f + array.get(p.lo, k) * o.vol) : math.max(e, f + array.get(p.hi, k) * o.vol)
+                array.push(ends, e)
+    array.sort(ends)
+    ends
+
+// share of origins whose extreme is at or beyond a level
+f_share(array<float> ends, float level, bool low) =>
+    int c = 0
+    int n = array.size(ends)
+    if n > 0
+        for j = 0 to n - 1
+            if low ? array.get(ends, j) <= level : array.get(ends, j) >= level
+                c += 1
+    n > 0 ? c / (n * 1.0) : na
+
+// ---------- Forecast drawing ----------
+var array<polyline> dPl = array.new<polyline>()
+var array<label> dLb = array.new<label>()
+var array<line> dLn = array.new<line>()
+
+// closed polygon between two quantiles of the forecast made at record o
+f_band(Rec o, array<float> lo, array<float> hi, color c, color edge) =>
+    array<chart.point> pts = array.new<chart.point>()
+    array.push(pts, chart.point.from_time(o.t, f_price(o.y)))
+    int n = array.size(lo)
+    for k = 0 to n - 1
+        array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(hi, k))))
+    for k = n - 1 to 0
+        array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(lo, k))))
+    array.push(dPl, polyline.new(pts, closed = true, xloc = xloc.bar_time, line_color = edge, fill_color = c, line_width = 1))
+
 if barstate.islast
     while array.size(dPl) > 0
         polyline.delete(array.pop(dPl))
@@ -431,37 +541,59 @@ if barstate.islast
     while array.size(dLn) > 0
         line.delete(array.pop(dLn))
 
+// 12-month extremes, used by the target lines and the table
+array<float> lows = array.new<float>()
+array<float> highs = array.new<float>()
+int K12 = 13
+if barstate.islast and R >= 0
+    Rec o = array.get(recs, R)
+    lows := f_ends(o, true, K12)
+    highs := f_ends(o, false, K12)
+
 if barstate.islast and R >= 0
     Rec o = array.get(recs, R)
     if showFan
-        array<float> q10 = array.new<float>()
-        array<float> q25 = array.new<float>()
-        array<float> q75 = array.new<float>()
-        array<float> q90 = array.new<float>()
-        bool enough = true
+        int nk = 0
         for k = 0 to NK - 1
-            // only errors that were known at the origin
-            Errs ek = array.get(errs, k)
-            int known = math.min(array.size(ek.v), R - array.get(KN, k) + 1)
-            if known < MIN_BAND
-                enough := false
-            if enough
-                array<float> srt = array.copy(array.slice(ek.v, 0, known))
+            if f_known(k) >= MIN_BAND and nk == k
+                nk := k + 1
+        if nk > 0
+            array<float> qs = array.from(0.05, 0.10, 0.175, 0.25, 0.35)
+            array<Errs> los = array.new<Errs>()
+            array<Errs> his = array.new<Errs>()
+            for b = 0 to 4
+                array.push(los, Errs.new(array.new<float>()))
+                array.push(his, Errs.new(array.new<float>()))
+            for k = 0 to nk - 1
+                Errs ek = array.get(errs, k)
+                array<float> srt = array.copy(array.slice(ek.v, 0, f_known(k)))    // only errors known at the origin
                 array.sort(srt)
-                float f = array.get(o.f, k)
-                array.push(q10, f + f_quant(srt, 0.10) * o.vol)
-                array.push(q25, f + f_quant(srt, 0.25) * o.vol)
-                array.push(q75, f + f_quant(srt, 0.75) * o.vol)
-                array.push(q90, f + f_quant(srt, 0.90) * o.vol)
-        if array.size(q10) > 0
-            f_band(o, q10, q90, color.new(colF, 88))
-            f_band(o, q25, q75, color.new(colF, 78))
+                for b = 0 to 4
+                    Errs lb = array.get(los, b)
+                    Errs hb = array.get(his, b)
+                    array.push(lb.v, array.get(o.f, k) + f_quant(srt, array.get(qs, b)) * o.vol)
+                    array.push(hb.v, array.get(o.f, k) + f_quant(srt, 1.0 - array.get(qs, b)) * o.vol)
+            for b = 0 to 4
+                Errs lb = array.get(los, b)
+                Errs hb = array.get(his, b)
+                f_band(o, lb.v, hb.v, color.new(colF, 90), color.new(colF, b == 1 ? 55 : 100))
+    if showTgt and array.size(lows) >= 5 * 52
+        for b = 0 to 2
+            float q = b == 0 ? 0.50 : b == 1 ? 0.25 : 0.10
+            string tx = str.tostring(100 * q, "0") + "%  "
+            float pd = f_price(f_quant(lows, q))
+            float pu = f_price(f_quant(highs, 1.0 - q))
+            int t1 = o.t + array.get(KN, NK - 1) * WEEK
+            array.push(dLn, line.new(o.t, pd, t1, pd, xloc = xloc.bar_time, color = color.new(#ef5350, 35 + 15 * b), style = line.style_dashed))
+            array.push(dLn, line.new(o.t, pu, t1, pu, xloc = xloc.bar_time, color = color.new(#26a69a, 35 + 15 * b), style = line.style_dashed))
+            array.push(dLb, label.new(t1, pd, "▼ " + tx + f_num(pd), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(#131722, 100), textcolor = #ef5350, size = size.small, tooltip = "Chance that some weekly close within 12 months is at or below this level"))
+            array.push(dLb, label.new(t1, pu, "▲ " + tx + f_num(pu), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(#131722, 100), textcolor = #26a69a, size = size.small, tooltip = "Chance that some weekly close within 12 months is at or above this level"))
     if showPath
         array<chart.point> pts = array.new<chart.point>()
         array.push(pts, chart.point.from_time(o.t, f_price(o.y)))
         for k = 0 to NK - 1
             array.push(pts, chart.point.from_time(o.t + array.get(KN, k) * WEEK, f_price(array.get(o.f, k))))
-        array.push(dPl, polyline.new(pts, xloc = xloc.bar_time, line_color = colF, line_width = 2))
+        array.push(dPl, polyline.new(pts, xloc = xloc.bar_time, line_color = colF, line_width = 3))
         for s = 2 to NS - 1
             int k = array.get(SH, s)
             float pf = f_price(array.get(o.f, k))
@@ -475,7 +607,7 @@ if barstate.islast and showHv and tfOk
         int th = GEN + int(array.get(HD, i) * DAY)
         array.push(dLn, line.new(th, close, th, close * 1.01, xloc = xloc.bar_time, extend = extend.both, color = color.new(color.gray, 65), style = line.style_dotted))
 
-// ---------- Table ----------
+// ---------- Tables ----------
 string tp = switch tblPos
     "Top right" => position.top_right
     "Top left" => position.top_left
@@ -483,109 +615,167 @@ string tp = switch tblPos
     "Middle left" => position.middle_left
     => position.bottom_right
 string tz = tblSize == "Tiny" ? size.tiny : tblSize == "Normal" ? size.normal : size.small
-var table tb = table.new(tp, 6, 12, bgcolor = color.new(#131722, 8), border_width = 1, border_color = color.new(color.gray, 85), frame_width = 1, frame_color = color.new(color.gray, 70))
+var table tb = table.new(tp, 5, 16, bgcolor = color.new(#131722, 8), border_width = 1, border_color = color.new(color.gray, 85), frame_width = 1, frame_color = color.new(color.gray, 70))
+var table ts = table.new(tp == position.top_right ? position.bottom_right : position.top_right, 4, 7, bgcolor = color.new(#131722, 8), border_width = 1, border_color = color.new(color.gray, 85))
+if barstate.isfirst
+    table.merge_cells(tb, 0, 0, 4, 0)
+    table.merge_cells(tb, 0, 1, 4, 1)
+    table.merge_cells(tb, 0, 2, 4, 2)
+    table.merge_cells(tb, 0, 15, 4, 15)
 
 f_cell(int c, int r, string txt, color col, string tip = "") =>
-    table.cell(tb, c, r, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
-
-// chance that some weekly close within the horizon of knot kMax is below (above) a level, from record R
-f_chance(float level, bool below, int kMax) =>
-    Rec o = array.get(recs, R)
-    float l = math.log10(level)
-    int h = array.get(KN, kMax)
-    int hits = 0
-    int n = 0
-    if R - h >= 0
-        for j = 0 to R - h
-            Rec p = array.get(recs, j)
-            if array.size(p.lo) > kMax
-                n += 1
-                for k = 0 to kMax
-                    float f = 0.5 * (array.get(o.f, k) + (k == 0 ? o.y : array.get(o.f, k - 1)))
-                    bool hit = below ? f + array.get(p.lo, k) * o.vol <= l : f + array.get(p.hi, k) * o.vol >= l
-                    if hit
-                        hits += 1
-                        break
-    // never claim more certainty than the number of non-overlapping past windows supports
-    float pr = n >= 5 * h ? 100.0 * hits / n : na
-    float fl = n > 0 ? 100.0 * h / n : na
-    na(pr) ? "-" : pr < fl ? "<" + str.tostring(fl, "0") + "%" : pr > 100 - fl ? ">" + str.tostring(100 - fl, "0") + "%" : str.tostring(pr, "0") + "%"
+    table.cell(tb, c, r + 2, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
+// rows 0 and 1, above the forecast: the trade signal and its record
+f_signal(int r, string txt, color col, string tip) =>
+    table.cell(tb, 0, r, txt, text_color = col, text_size = r == 0 and tblSize != "Tiny" ? size.normal : tz, text_halign = text.align_left, bgcolor = r == 0 ? color.new(col, 85) : color.new(#131722, 8), tooltip = tip)
+f_score(int c, int r, string txt, color col, string tip = "") =>
+    table.cell(ts, c, r, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
 
 color cTxt = #d1d4dc
 color cDim = #787b86
 color cGood = #26a69a
 color cBad = #ef5350
+color cMid = #ffb74d
 if barstate.islast and showTbl
-    table.clear(tb, 0, 0, 5, 11)
     if not tfOk
-        f_cell(0, 0, "BTC Forecast v3 works on the 1W chart. Switch the timeframe to 1W.", color.orange)
+        f_cell(0, 0, "BTC Forecast works on the 1W chart. Switch the timeframe to 1W.", color.orange)
     else if not symOk or not histOk
         f_cell(0, 0, "Use ordinary candles of a BTC/USD symbol with history from 2011: CRYPTO:BTCUSD, INDEX:BTCUSD, BITSTAMP:BTCUSD.", color.orange)
     else if R >= 0
         Rec o = array.get(recs, R)
         int iR = array.size(aY) - array.size(recs) + R      // the same week in the price array
-        f_cell(0, 0, rewind ? "As of " + str.format_time(o.t + 6 * DAY, "dd.MM.yy", "UTC") : "From " + f_num(f_price(o.y)), colF, "Start of the forecast. Without rewind it follows the live price.")
-        f_cell(1, 0, "Forecast", cDim)
-        f_cell(2, 0, "80% range", cDim, "From the model's own past errors, scaled by current volatility")
-        if rewind
-            f_cell(3, 0, "Actual", cDim, "The weekly close that far after the rewind date")
-            f_cell(4, 0, "Missed by", cDim, "Actual price against the forecast")
-            f_cell(5, 0, "In range", cDim, "Whether the actual price landed inside the 80% range")
-        else
-            f_cell(3, 0, "Miss vs no change", cDim, "How much smaller the typical (RMS) miss is than that of 'the price will not change'. Weekly forecasts since 2014, each fitted on earlier data. Under 5%: no skill. Mind how few independent tests stand behind long horizons (last column).")
-            f_cell(4, 0, "Direction", cDim, "How often up / down was right. In brackets: how often the price simply went up.")
-            f_cell(5, 0, "In range", cDim, "How often the price landed inside the 80% range given in advance. 80% is ideal. In brackets: number of non-overlapping tests.")
+        float up12 = f_up(o, K12)
+        bool cheap = o.z < 0
+        string val = na(o.z) ? "" : o.z < -1 ? "very cheap" : o.z < 0 ? "cheap" : o.z < 1 ? "expensive" : "very expensive"
+        color cVal = cheap ? cGood : cBad
+        string dir = na(up12) ? "" : up12 >= 0.65 ? "likely HIGHER in a year" : up12 <= 0.35 ? "likely LOWER in a year" : "direction for a year is unclear"
+        color cDir = na(up12) ? cDim : up12 >= 0.65 ? cGood : up12 <= 0.35 ? cBad : cMid
+        f_cell(0, 0, (rewind ? "As of " + str.format_time(o.t + 6 * DAY, "dd.MM.yy", "UTC") + ": " : "") + f_num(f_price(o.y)) + ", " + val + ", " + dir, cDir, "Start of the forecast. Without rewind it follows the live price.")
+
+        // forecast by horizon
+        f_cell(0, 1, "In", cDim)
+        f_cell(1, 1, "Price", cDim, "Central forecast")
+        f_cell(2, 1, "80% range", cDim, "Eight of ten past forecasts ended inside such a range")
+        f_cell(3, 1, rewind ? "Actual" : "Chance to rise", cDim, rewind ? "The weekly close that far after the rewind date" : "Chance that the price will be higher than now")
+        f_cell(4, 1, rewind ? "In range" : "Trust", cDim, rewind ? "Whether the actual price landed inside the 80% range" : "From the backtest: how much smaller the typical miss is than that of 'the price will not change'. Unknown: under 5%. Weak: under 20%. Moderate: 20% or more. Never higher, because few independent periods exist.")
         for s = 0 to NS - 1
             int k = array.get(SH, s)
             int h = array.get(KN, k)
-            int n = array.get(nT, s)
-            float sk = n > 0 ? 100.0 * (1.0 - math.sqrt(array.get(qM, s) / array.get(qR, s))) : na
+            float sk = array.get(nT, s) > 0 ? 100.0 * (1.0 - math.sqrt(array.get(qM, s) / array.get(qR, s))) : na
             bool ok = sk >= 5
             float fk = array.get(o.f, k)
             float bLo = array.get(o.b10, s)
             float bHi = array.get(o.b90, s)
-            f_cell(0, s + 1, f_months(h), cTxt)
-            f_cell(1, s + 1, f_num(f_price(fk)), ok or rewind ? cTxt : cDim)
-            f_cell(2, s + 1, na(bLo) ? "-" : f_num(f_price(bLo)) + " - " + f_num(f_price(bHi)), cTxt)
+            float u = f_up(o, k)
+            f_cell(0, s + 2, f_months(h), cTxt)
+            f_cell(1, s + 2, f_num(f_price(fk)), ok or rewind ? cTxt : cDim)
+            f_cell(2, s + 2, na(bLo) ? "-" : f_num(f_price(bLo)) + " - " + f_num(f_price(bHi)), cTxt)
             if rewind
                 bool known = R + h < array.size(recs) - (barstate.isconfirmed ? 0 : 1)   // closed weeks only
                 float ya = known ? array.get(aY, iR + h) : na
                 bool inside = known and not na(bLo) and ya >= bLo and ya <= bHi
-                float miss = 100.0 * (math.pow(10, ya - fk) - 1.0)
-                f_cell(3, s + 1, known ? f_num(f_price(ya)) : "not yet", known ? cTxt : cDim)
-                f_cell(4, s + 1, known ? (miss > 0 ? "+" : "") + str.tostring(miss, "0") + "%" : "", cTxt)
-                f_cell(5, s + 1, not known or na(bLo) ? "" : inside ? "yes" : "no", inside ? cGood : cBad)
+                f_cell(3, s + 2, known ? f_num(f_price(ya)) : "not yet", known ? cTxt : cDim)
+                f_cell(4, s + 2, not known or na(bLo) ? "" : inside ? "yes" : "no", inside ? cGood : cBad)
             else
-                f_cell(3, s + 1, na(sk) ? "-" : ok ? "-" + str.tostring(sk, "0") + "%" : "no skill", ok ? cGood : cDim)
-                f_cell(4, s + 1, n > 0 ? str.tostring(100.0 * array.get(nHit, s) / n, "0") + "% (" + str.tostring(100.0 * array.get(nUp, s) / n, "0") + "%)" : "-", ok ? cTxt : cDim)
-                f_cell(5, s + 1, array.get(nBand, s) > 0 ? str.tostring(100.0 * array.get(nIn, s) / array.get(nBand, s), "0") + "% (" + str.tostring(math.max(1, math.floor(n / h))) + ")" : "-", cTxt)
-        // lowest and highest weekly close known at the origin
+                f_cell(3, s + 2, na(u) ? "-" : f_pct(u, f_known(k), h), not ok or na(u) ? cDim : u >= 0.65 ? cGood : u <= 0.35 ? cBad : cMid)
+                f_cell(4, s + 2, na(sk) or not ok ? "unknown" : sk < 20 ? "weak" : "moderate", ok ? cTxt : cDim)
+
+        // how far within 12 months
+        int nx = array.size(lows)
+        bool enough = nx >= 5 * 52
+        f_cell(0, 7, "Within 12 months it can go", colF, "Lowest and highest weekly close. On history these chances held within a few points.")
+        f_cell(1, 7, "chance 50%", cDim)
+        f_cell(2, 7, "25%", cDim)
+        f_cell(3, 7, "10%", cDim)
+        f_cell(4, 7, "", cDim)
+        f_cell(0, 8, "▼ down to", cTxt)
+        f_cell(0, 9, "▲ up to", cTxt)
+        for b = 0 to 2
+            float q = b == 0 ? 0.50 : b == 1 ? 0.25 : 0.10
+            f_cell(b + 1, 8, enough ? f_num(f_price(f_quant(lows, q))) : "-", cBad)
+            f_cell(b + 1, 9, enough ? f_num(f_price(f_quant(highs, 1.0 - q))) : "-", cGood)
+        f_cell(4, 8, "", cDim)
+        f_cell(4, 9, "", cDim)
+
+        // is the low in, and the user's level
         float mn = o.y
-        float mx = o.y
-        for j = 0 to iR
-            float yj = array.get(aY, j)
-            mx := math.max(mx, yj)
-            if j > iR - 52
-                mn := math.min(mn, yj)
-        f_cell(0, 6, "Chance of a weekly close", colF, "Share of past forecast errors that, applied to today's forecast, take the price there at least once within the period")
-        f_cell(1, 6, "6 months", cDim)
-        f_cell(2, 6, "12 months", cDim)
-        float py = f_price(o.y)
-        bool dn = userLvl < py
-        f_cell(0, 7, (dn ? "below " : "above ") + f_num(userLvl) + " (yours)", cTxt)
-        f_cell(1, 7, f_chance(userLvl, dn, 9), cTxt)
-        f_cell(2, 7, f_chance(userLvl, dn, 13), cTxt)
-        f_cell(0, 8, "below " + f_num(f_price(mn)) + " (52-week low)", cTxt)
-        f_cell(1, 8, f_chance(f_price(mn), true, 9), cTxt)
-        f_cell(2, 8, f_chance(f_price(mn), true, 13), cTxt)
-        f_cell(0, 9, "above " + f_num(f_price(mx)) + " (record close)", cTxt)
-        f_cell(1, 9, f_chance(f_price(mx), false, 9), cTxt)
-        f_cell(2, 9, f_chance(f_price(mx), false, 13), cTxt)
-        f_cell(0, 10, gaps ? "Warning: the chart has missing weeks" : rewind ? "Made only with data up to that date" : "Scores: weekly since 2014, each fitted on earlier data", gaps ? cBad : cDim)
+        for j = math.max(0, iR - 51) to iR
+            mn := math.min(mn, array.get(aY, j))
+        float held = 1.0 - f_share(lows, mn, true)
+        f_cell(0, 10, "The low of " + f_num(f_price(mn)) + " is in", cTxt, "Chance that no weekly close in the next 12 months is below the lowest close of the last 52 weeks")
+        f_cell(1, 10, enough ? f_pct(held, nx, 52) : "-", na(held) ? cDim : held >= 0.65 ? cGood : held <= 0.35 ? cBad : cMid)
+        bool dn = userLvl < f_price(o.y)
+        float pl = f_share(dn ? lows : highs, math.log10(userLvl), dn)
+        f_cell(0, 11, (dn ? "Falls below " : "Rises above ") + f_num(userLvl) + " (your level)", cTxt, "Chance of at least one such weekly close within 12 months")
+        f_cell(1, 11, enough ? f_pct(pl, nx, 52) : "-", cTxt)
+
+        // cheap or expensive, and what followed
+        int all = 0
+        int below = 0
+        for j = 52 to math.max(52, R)
+            if j < R
+                Rec p = array.get(recs, j)
+                all += 1
+                below += p.z < o.z ? 1 : 0
+        float rank = all > 0 ? 100.0 * below / all : na
+        f_cell(0, 12, "Cheap or expensive", cTxt, "Distance from the grey trend, in sigma of its own past")
+        f_cell(1, 12, na(o.z) ? "-" : (o.z > 0 ? "+" : "") + str.tostring(o.z, "0.0") + "σ", cVal)
+        f_cell(2, 12, na(rank) ? "-" : cheap ? "cheaper " + str.tostring(rank, "0") + "% of time" : "dearer " + str.tostring(100 - rank, "0") + "% of time", cVal)
+        float zl = o.z < -1 ? -1e10 : o.z < 0 ? -1.0 : o.z < 1 ? 0.0 : 1.0
+        float zh = o.z < -1 ? -1.0 : o.z < 0 ? 0.0 : o.z < 1 ? 1.0 : 1e10
+        int cN = 0
+        int cUp = 0
+        int cRun = 0
+        int lastJ = -1000
+        if R >= 104
+            for j = 104 to R
+                Rec p = array.get(recs, j)
+                if j + 52 <= R and p.z >= zl and p.z < zh
+                    cN += 1
+                    cUp += array.get(recs, j + 52).y > p.y ? 1 : 0
+                    if j - lastJ > 26
+                        cRun += 1
+                    lastJ := j
+        f_cell(3, 12, "", cDim)
+        f_cell(4, 12, "", cDim)
+        for r = 10 to 11
+            for c = 2 to 4
+                f_cell(c, r, "", cDim)
+        f_cell(0, 13, gaps ? "Warning: the chart has missing weeks" : cN == 0 ? "" : "When it was this " + (cheap ? "cheap" : "expensive") + ", a year later it was higher in " + str.tostring(100.0 * cUp / cN, "0") + "% of weeks (separate periods: " + str.tostring(cRun) + ")", gaps ? cBad : cDim)
+
+        // trade signal
+        if not rewind
+            bool dear = zNow >= 1
+            float flip = (20 * ma20 - close) / 19        // the close that would equal the average of this week
+            string past = inPos ? "since " + f_num(entry) + " (" + f_sgn(100 * (close / entry - 1)) + "%)" : na(sold) ? "" : "since " + f_num(sold) + " (" + f_sgn(100 * (close / sold - 1)) + "%)"
+            string next = inPos ? "SELL: weekly close below " + f_num(flip) + " or above " + f_num(f_price(trend + sigma)) : dear ? "Very expensive, no BUY above " + f_num(f_price(trend + sigma)) : "BUY: weekly close above " + f_num(flip)
+            f_signal(0, (inPos ? "SIGNAL: BUY " : "SIGNAL: SELL ") + past + ". " + next, inPos ? cGood : cBad, "SELL means cash, not a short. The level is for this week's close and moves every week. Decided only when the week closes.")
+            float yrs = (time - sigT0) / (365.25 * DAY)
+            f_signal(1, nTr == 0 or yrs <= 0 ? "" : "Since 2014: " + str.tostring(nTr) + " trades, " + str.tostring(100.0 * nWin / nTr, "0") + "% won, average win +" + str.tostring(100 * sumWin / math.max(1, nWin), "0") + "%, loss " + str.tostring(100 * sumLoss / math.max(1, nTr - nWin), "0") + "%\nPer year " + f_sgn(100 * (math.pow(eq, 1 / yrs) - 1)) + "% (holding " + f_sgn(100 * (math.pow(hold, 1 / yrs) - 1)) + "%), worst fall " + str.tostring(100 * ddR, "0") + "% (holding " + str.tostring(100 * ddH, "0") + "%)", cDim, "0.1% cost per trade, BUY and SELL at the weekly close")
+        else
+            f_signal(0, "Rewind: forecast made only with data up to the chosen date", colF, "")
+            f_signal(1, "", cDim, "")
+
+if barstate.islast and showScore and tfOk and R >= 0
+    f_score(0, 0, "Backtest since 2014", colF, "Weekly forecasts, each fitted on earlier data")
+    f_score(1, 0, "Miss vs no change", cDim, "How much smaller the typical (RMS) miss is than that of 'the price will not change'")
+    f_score(2, 0, "Direction", cDim, "How often up / down was right. In brackets: how often the price simply went up.")
+    f_score(3, 0, "In 80% range", cDim, "80% is ideal. In brackets: number of non-overlapping tests.")
+    for s = 0 to NS - 1
+        int h = array.get(KN, array.get(SH, s))
+        int n = array.get(nT, s)
+        float sk = n > 0 ? 100.0 * (1.0 - math.sqrt(array.get(qM, s) / array.get(qR, s))) : na
+        f_score(0, s + 1, f_months(h), cTxt)
+        f_score(1, s + 1, na(sk) ? "-" : sk >= 5 ? "-" + str.tostring(sk, "0") + "%" : "no skill", sk >= 5 ? cGood : cDim)
+        f_score(2, s + 1, n > 0 ? str.tostring(100.0 * array.get(nHit, s) / n, "0") + "% (" + str.tostring(100.0 * array.get(nUp, s) / n, "0") + "%)" : "-", cTxt)
+        f_score(3, s + 1, array.get(nBand, s) > 0 ? str.tostring(100.0 * array.get(nIn, s) / array.get(nBand, s), "0") + "% (" + str.tostring(math.max(1, math.floor(n / h))) + ")" : "-", cTxt)
 
 // ---------- Alerts ----------
 bool crossLvl = ta.cross(close, userLvl)
 // the two band alerts use the past forecast chosen in the settings; they stay silent when it is Off
+bool posWas = inPos[1]
+alertcondition(barstate.isconfirmed and inPos and not posWas, "BUY signal", "BTC: BUY signal, weekly close above the 20-week average")
+alertcondition(barstate.isconfirmed and posWas and not inPos, "SELL signal", "BTC: SELL signal on the weekly close")
 alertcondition(barstate.isconfirmed and close < btLo, "Close below the past 80% band", "BTC weekly close is below the 80% band forecast earlier")
 alertcondition(barstate.isconfirmed and close > btHi, "Close above the past 80% band", "BTC weekly close is above the 80% band forecast earlier")
 alertcondition(barstate.isconfirmed and crossLvl, "Weekly close crosses your level", "BTC weekly close crossed your level")
