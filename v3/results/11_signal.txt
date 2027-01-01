@@ -1,0 +1,60 @@
+per year, worst fall, Sharpe                   2014-2019           2020-2026           2014-2026        
+hold                                            +42%  -83%  0.83    +31%  -75%  0.76    +36%  -83%  0.79
+first rule: 20 weeks, no forecast               +71%  -36%  1.30    +28%  -34%  0.86    +47%  -36%  1.09
+SIGNAL: BUY / SELL                              +70%  -36%  1.42    +44%  -33%  1.25    +56%  -36%  1.33
+SHORT alone                                      -6%  -51% -0.11    +16%  -22%  0.79     +5%  -51%  0.33
+BUY / SELL / SHORT                              +60%  -51%  1.17    +67%  -33%  1.49    +64%  -51%  1.31
+SIGNAL, one week late                           +74%  -37%  1.37    +33%  -32%  1.07    +51%  -37%  1.21
+BUY: 41 closed trades, 51% won, average win +46%, average loss -6%
+SHORT: 15 closed trades, 67% won, average win +15%, average loss -7%
+
+Bear markets, top to bottom: result of the whole period, %
+   hold                                        2014  -77   2018  -83   2022  -74   2025-26  -60
+   first rule: 20 weeks, no forecast           2014  -21   2018  -15   2022  -30   2025-26  -34
+   SIGNAL: BUY / SELL                          2014   -6   2018   +0   2022  -21   2025-26   +5
+   SHORT alone                                 2014   +0   2018  -32   2022  +99   2025-26  +44
+   BUY / SELL / SHORT                          2014   -6   2018  -32   2022  +57   2025-26  +51
+
+By year, %: hold / SIGNAL / with SHORT
+   2014 -65/-6/-6   2015 +33/+52/+52   2016 +136/+105/+105   2017 +1294/+278/+278   2018 -73/+0/-32   2019 +93/+123/+123   2020 +257/+184/+184   2021 +79/+68/+114   2022 -65/-22/+29   2023 +154/+60/+60   2024 +121/+77/+77   2025 -6/+15/+30   2026 -44/+5/+25
+
+Length chosen: 2014: 10, 2015: 10, 2016: 10, 2017: 10, 2018: 10, 2019: 10, 2020: 4/10, 2021: 4/7/10, 2022: 7, 2023: 7, 2024: 7, 2025: 7, 2026: 7 weeks
+
+Sensitivity, 2014-2026: per year, worst fall, Sharpe
+   forecast of  8 weeks           +43%  -36%  1.21
+   forecast of 13 weeks           +38%  -36%  1.07
+   forecast of 16 weeks           +49%  -36%  1.24
+   forecast of 20 weeks           +45%  -37%  1.18
+   forecast of 26 weeks           +56%  -36%  1.33
+   forecast of 32 weeks           +51%  -36%  1.25
+   forecast of 39 weeks           +51%  -36%  1.25
+   forecast of 46 weeks           +45%  -36%  1.17
+   forecast of 52 weeks           +46%  -36%  1.19
+   forecast of 78 weeks           +40%  -46%  1.07
+   limit 0.50 sigma              +44%  -32%  1.20
+   limit 0.75 sigma              +47%  -36%  1.22
+   limit 1.25 sigma              +59%  -36%  1.35
+   limit 1.50 sigma              +60%  -36%  1.37
+   limit none                    +54%  -36%  1.24
+   choice of every 4 to 52       +55%  -30%  1.33
+   choice of 4/8/13/26/52        +47%  -36%  1.19
+   choice of 5/10/20/30/40/50    +49%  -37%  1.22
+   choice of 10/20/30/40/50      +48%  -37%  1.22
+   choice of 3/5/8/13/21/34/55   +54%  -40%  1.29
+   always  4 weeks                +53%  -28%  1.29
+   always  7 weeks                +60%  -33%  1.42
+   always 10 weeks                +48%  -37%  1.22
+   always 15 weeks                +48%  -46%  1.17
+   always 20 weeks                +53%  -36%  1.20
+   always 30 weeks                +47%  -50%  1.12
+   always 50 weeks                +57%  -50%  1.25
+
+Other price feeds: 100 versions of history with closes 0.9 % apart. Median and 10 - 90 % range per year, median Sharpe
+   hold        2014-2026: +36% (+36 to +36), 0.79   2020-2026: +31% (+31 to +32), 0.76
+   first rule  2014-2026: +46% (+44 to +49), 1.07   2020-2026: +28% (+25 to +32), 0.85
+   SIGNAL      2014-2026: +48% (+44 to +52), 1.18   2020-2026: +43% (+37 to +48), 1.22
+
+Shuffled histories (300), Sharpe of the signal minus
+   holding         real +0.53   shuffled median -0.21, 95th percentile +0.09, p = 0.003
+   the first rule  real +0.24   shuffled median +0.01, 95th percentile +0.29, p = 0.096
+   holding, against the best of 20 designs on every shuffled history: median -0.07, 95th percentile +0.20, p = 0.003
