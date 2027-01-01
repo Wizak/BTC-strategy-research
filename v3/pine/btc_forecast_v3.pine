@@ -1,11 +1,11 @@
 //@version=6
-// BTC Forecast v3.3 - a self-fitting weekly forecast with its backtest on the chart.
+// BTC Forecast v3.4 - a self-fitting weekly forecast with its backtest on the chart.
 // Answers at a glance: where the price is likely to go, how far it can fall or rise, whether it is cheap, and whether
 // the low is in. Every chance comes from the model's own past errors and was checked on history.
-// Trade signal: BUY when trend and forecast agree: the price above its average, the 6-month forecast above the price, and the
-// price not very expensive (below +1 sigma of the model's trend). Otherwise SELL, which means cash. Checked at every daily
-// close, so a move is caught inside its own weekly candle. The length of the average, 4 to 50 weeks, is the one with the best
-// Sharpe ratio on all earlier weeks. SHORT is an option, off by default.
+// Trade signal, decided on 4-hour closes: six channels of 10 to 60 days each open at their highest close and close at a stop
+// that follows the middle of the channel. BUY while at least three are open. They open only while the 6-month forecast points up
+// and the price is not very expensive (below +1 sigma of the model's trend). Otherwise SELL, which means cash. A star marks a
+// BUY that starts from a calm market; these worked more often. SHORT is an option, off by default.
 //
 // Trends, cycle shape, weights, shrinkage and bands are re-estimated on every weekly bar from the bars before it; no
 // price level, target or scenario is typed in. Built-in facts: halving dates, the supply schedule, and weekly closes of
@@ -16,7 +16,7 @@
 // weighted by their own past accuracy. Bands and chances come from the model's own past errors.
 // Method, tests and the Python reference: https://github.com/Wizak/BTC-strategy-research (v3/)
 // Use on 1W with a BTC/USD symbol whose history starts by 2011: CRYPTO:BTCUSD, INDEX:BTCUSD or BITSTAMP:BTCUSD.
-indicator("BTC Forecast v3.3", "BTC v3.3", overlay = true, behind_chart = false, max_polylines_count = 30, max_labels_count = 200, max_lines_count = 50)
+indicator("BTC Forecast v3.4", "BTC v3.4", overlay = true, behind_chart = false, max_polylines_count = 30, max_labels_count = 200, max_lines_count = 50)
 
 // ---------- Inputs ----------
 string G1 = "Forecast"
@@ -27,7 +27,7 @@ float  userLvl  = input.price(32000, "Your level: chance to close below / above 
 
 string G5 = "Trade signal"
 bool   showSig  = input.bool(true, "BUY and SELL with results", group = G5)
-bool   showMa   = input.bool(true, "Average behind the signal (green after BUY)", group = G5)
+bool   showMa   = input.bool(true, "Level that changes the signal (green: stop after BUY)", group = G5)
 
 string G2 = "Backtest on the chart"
 string btSel    = input.string("12 months", "Show past forecasts made this long ago", options = ["Off", "3 months", "6 months", "12 months", "24 months"], group = G2)
@@ -403,54 +403,39 @@ if used
                     btLo := f_price(array.get(o.b10, btS))
                     btHi := f_price(array.get(o.b90, btS))
 
-// ---------- Trade signal, decided on daily closes ----------
-// The average: among these lengths, the one whose rule "hold above the average" had the best Sharpe ratio so far
-var array<int>   LN  = array.from(4, 7, 10, 15, 20, 30, 50)
-var array<float> ldA = array.new<float>(7, 0.0)      // sum of weekly results
-var array<float> ldB = array.new<float>(7, 0.0)      // sum of their squares
-var array<float> up1 = array.new<float>(7, 0.0)      // above the average a week ago
-var array<float> up2 = array.new<float>(7, 0.0)      // ... two weeks ago
-var array<float> aC  = array.from(0.0)               // running sum of closes
-var int ldK = 2
-while array.size(aC) <= array.size(aY)
-    int j = array.size(aC) - 1
-    float pj = math.pow(10, array.get(aY, j))
-    array.push(aC, array.last(aC) + pj)
-    float best = -1e10
-    for k = 0 to 6
-        if j > 0
-            float held = array.get(up1, k)
-            float g = held * (pj / math.pow(10, array.get(aY, j - 1)) - 1) - 0.001 * math.abs(held - array.get(up2, k))
-            array.set(ldA, k, array.get(ldA, k) + g)
-            array.set(ldB, k, array.get(ldB, k) + g * g)
-        int len = array.get(LN, k)
-        array.set(up2, k, array.get(up1, k))
-        array.set(up1, k, j >= len - 1 and pj > (array.get(aC, j + 1) - array.get(aC, math.max(0, j + 1 - len))) / len ? 1.0 : 0.0)
-        if j >= 60
-            float mu = array.get(ldA, k) / j
-            float q = mu / math.sqrt(math.max(array.get(ldB, k) / j - mu * mu, 1e-12))
-            if q > best
-                best := q
-                ldK := k
-int   maLen = array.get(LN, ldK)
-int   nC    = array.size(aC)
-float ma    = used ? (array.get(aC, nC - 1) - array.get(aC, math.max(0, nC - 1 - maLen))) / maLen : na
+// ---------- Trade signal, decided on 4-hour closes ----------
+float BAND = 0.5                                     // an open channel closes when the forecast is below the price by half of the weekly volatility
+var array<int>   CH  = array.from(60, 120, 180, 240, 300, 360)      // channel lengths in 4-hour bars: 10 to 60 days
+var array<int>   cOn = array.new<int>(9, 0)          // open channels: 0-5 long, 6-8 short
+var array<float> cSt = array.new<float>(9, 0.0)      // their stops (short: of the inverse price)
+var array<float> cHi = array.new<float>(6, na)       // highest and lowest close of every channel
+var array<float> cLo = array.new<float>(6, na)
+var array<float> hc  = array.new<float>()            // 4-hour closes
+var array<float> h1  = array.new<float>()            // running sums of their log changes and of the squares
+var array<float> h2  = array.new<float>()
+var int nBar = 0
 float zNow  = (math.log10(close) - trend) / sigma
-float ahead = na                                      // 6-month forecast against the price, log10
-float vNow  = na                                      // weekly volatility, log10
+float ahead = na                                     // 6-month forecast against the price, log10
+float vNow  = na                                     // weekly volatility, log10
 if used
     Rec cur = array.last(recs)
     vNow := cur.vol
     ahead := array.get(cur.f, 9) - cur.y
-float BAND = 0.5             // a daily close must pass the average by half of the weekly volatility
+f_sd(int n) =>
+    int e = array.size(h1) - 1
+    float a = array.get(h1, e) - array.get(h1, e - n)
+    math.sqrt((array.get(h2, e) - array.get(h2, e - n) - a * a / n) / (n - 1))
 var int   pos = 0           // 1 BUY, 0 SELL (cash), -1 SHORT
+var bool  star = false
 var float entry = na
 var float sold = na
 var int   nTr = 0
 var int   nWin = 0
+var int   nSt = 0           // trades with a star, and won
+var int   nStW = 0
 var float sumWin = 0.0
 var float sumLoss = 0.0
-var float mark = na         // last daily close counted
+var float mark = na         // last close counted
 var float eq = 1.0          // growth of 1 with the signal, 0.1% cost per trade
 var float eqMax = 1.0
 var float ddR = 0.0
@@ -459,70 +444,157 @@ var float holdMax = 1.0
 var float ddH = 0.0
 var int   sigT0 = na
 // known from the last weekly close and valid during the next week, log10
-var float wAvg = na         // the close that would equal the average
-var float wVol = na         // weekly volatility
-var float wTop = na         // +1 sigma of the trend
-var float wFwd = na         // 6-month forecast against the price
-array<float> days = request.security_lower_tf(syminfo.tickerid, "1D", close)
-int nDay = array.size(days)
-if used and time >= timestamp("UTC", 2013, 12, 30, 0, 0)
-    // closed days of this week, then the weekly close itself
-    int nStep = barstate.isconfirmed ? math.max(1, nDay) : math.max(0, nDay - 1)
-    if na(sigT0)
-        sigT0 := time
-    else if nStep > 0
+var float wTr = na
+var float wSg = na
+var float wVol = na
+var float wFwd = na
+array<float> q4 = request.security_lower_tf(syminfo.tickerid, "240", close)
+array<float> q1 = request.security_lower_tf(syminfo.tickerid, "1D", close)
+if used
+    // 4-hour closes of this week; where a symbol has none, its daily closes, and then the weekly close, stand in for them
+    int src = array.size(q4) > 3 * array.size(q1) ? 4 : array.size(q1) > 0 ? 1 : 0
+    int nStep = src == 4 ? array.size(q4) - (barstate.isconfirmed ? 0 : 1) : src == 1 ? 6 * (array.size(q1) - (barstate.isconfirmed ? 0 : 1)) : barstate.isconfirmed ? 42 : 0
+    bool count = time >= timestamp("UTC", 2013, 12, 30, 0, 0)
+    if nStep > 0 and time >= timestamp("UTC", 2013, 1, 1, 0, 0)        // nothing earlier is needed for 2014
         for q = 0 to nStep - 1
             bool isW = barstate.isconfirmed and q == nStep - 1
-            float p = isW ? close : array.get(days, q)
-            float x = math.log10(p)
-            int want = 0
-            if isW
-                // an open position is not closed because the forecast moved by less than the band
-                float slack = BAND * vNow
-                want := close > ma and ahead > (pos == 1 ? -slack : 0.0) and zNow < 1 ? 1 : useShort and close <= ma and ahead < (pos == -1 ? slack : 0.0) ? -1 : 0
-            else
-                float hi = wAvg + BAND * wVol
-                float lo = wAvg - BAND * wVol
-                if x < wTop and (pos == 1 ? x >= lo : x > hi and wFwd > 0)
-                    want := 1
-                else if useShort and (pos == -1 ? x <= hi : x < lo and wFwd < 0)
-                    want := -1
-            hold *= p / mark
-            eq *= 1 + pos * (p / mark - 1)
-            mark := p
-            if want != pos
-                string done = ""
-                if pos != 0
-                    float res = pos * (p / entry - 1)
-                    nTr += 1
-                    if res > 0
-                        nWin += 1
-                        sumWin += res
-                    else
-                        sumLoss += res
-                    done := (pos == 1 ? "SELL\n" : "CLOSE\n") + f_num(p) + " (" + f_sgn(100 * res) + "%)"
-                if showSig
-                    string tipS = (isW ? "Weekly close " : "Daily close, day " + str.tostring(q + 1) + " of the week: ") + str.tostring(p, "#,##0") + (pos != 0 ? ", entry " + str.tostring(entry, "#,##0") : "")
-                    if want == 1 or pos == -1
-                        label.new(time, low, (pos == -1 ? done + (want == 1 ? "\n" : "") : "") + (want == 1 ? "BUY\n" + f_num(p) : ""), xloc = xloc.bar_time, yloc = yloc.belowbar, style = label.style_label_up, color = color.new(want == 1 ? #26a69a : #78909c, 0), textcolor = color.white, size = LZ, tooltip = tipS)
-                    else
-                        label.new(time, high, done + (want == -1 ? (pos == 1 ? "\n" : "") + "SHORT\n" + f_num(p) : ""), xloc = xloc.bar_time, yloc = yloc.abovebar, style = label.style_label_down, color = color.new(want == -1 ? #ab47bc : #ef5350, 0), textcolor = color.white, size = LZ, tooltip = tipS)
-                eq *= 1 - 0.001 * math.abs(want - pos)
-                if want == 0
-                    sold := p
+            float p = isW or src == 0 ? close : src == 4 ? array.get(q4, q) : array.get(q1, int(q / 6))
+            float lr = nBar > 0 ? math.log(p / array.last(hc)) : 0.0
+            array.push(hc, p)
+            array.push(h1, lr + (nBar > 0 ? array.last(h1) : 0.0))
+            array.push(h2, lr * lr + (nBar > 0 ? array.last(h2) : 0.0))
+            nBar += 1
+            int e = array.size(hc)
+            float gF = isW ? ahead : wFwd
+            float gV = BAND * (isW ? vNow : wVol)
+            float gz = (math.log10(p) - (isW ? trend : wTr)) / (isW ? sigma : wSg)
+            bool on  = gF > 0 and gz < 1
+            bool off = gz >= 1 or gF <= -gV
+            int nL = 0
+            int nS = 0
+            for k = 0 to 5
+                int n = array.get(CH, k)
+                bool act = array.get(cOn, k) == 1
+                if nBar > n and (act or on)                  // a channel that is closed and may not open needs no update
+                    float old = array.get(hc, e - n - 1)
+                    float hi = array.get(cHi, k)
+                    if p >= hi
+                        hi := p
+                        array.set(cHi, k, hi)
+                    else if na(hi) or old == hi
+                        hi := array.max(array.slice(hc, e - n, e))
+                        array.set(cHi, k, hi)
+                    if act
+                        float lo = array.get(cLo, k)
+                        if p <= lo
+                            lo := p
+                            array.set(cLo, k, lo)
+                        else if old == lo
+                            lo := array.min(array.slice(hc, e - n, e))
+                            array.set(cLo, k, lo)
+                        if p < array.get(cSt, k) or off
+                            array.set(cOn, k, 0)
+                            act := false
+                        else
+                            array.set(cSt, k, math.max(array.get(cSt, k), (hi + lo) / 2))
+                    else if p >= hi
+                        float lo = array.min(array.slice(hc, e - n, e))
+                        array.set(cLo, k, lo)
+                        array.set(cOn, k, 1)
+                        array.set(cSt, k, math.min((hi + lo) / 2, p * 0.999))
+                        act := true
+                    nL += act ? 1 : 0
                 else
-                    entry := p
-                pos := want
-            eqMax := math.max(eqMax, eq)
-            holdMax := math.max(holdMax, hold)
-            ddR := math.min(ddR, eq / eqMax - 1)
-            ddH := math.min(ddH, hold / holdMax - 1)
+                    array.set(cHi, k, na)
+            if useShort
+                for k = 0 to 2
+                    int n = array.get(CH, k)
+                    bool act = array.get(cOn, 6 + k) == 1
+                    if nBar > n and (act or gF < 0)
+                        float hi = array.max(array.slice(hc, e - n, e))
+                        float lo = array.min(array.slice(hc, e - n, e))
+                        float inv = (1 / hi + 1 / lo) / 2
+                        if not act and p <= lo
+                            array.set(cOn, 6 + k, 1)
+                            array.set(cSt, 6 + k, math.min(inv, 0.999 / p))
+                            act := true
+                        else if act and (1 / p < array.get(cSt, 6 + k) or gF >= gV)
+                            array.set(cOn, 6 + k, 0)
+                            act := false
+                        else if act
+                            array.set(cSt, 6 + k, math.max(array.get(cSt, 6 + k), inv))
+                        nS += act ? 1 : 0
+            int want = nL >= 3 ? 1 : nS >= 2 ? -1 : 0
+            if count
+                if na(sigT0)
+                    sigT0 := time
+                    mark := p
+                hold *= p / mark
+                eq *= 1 + pos * (p / mark - 1)
+                mark := p
+                if want != pos
+                    string done = ""
+                    if pos != 0
+                        float res = pos * (p / entry - 1)
+                        nTr += 1
+                        nSt += star ? 1 : 0
+                        if res > 0
+                            nWin += 1
+                            nStW += star ? 1 : 0
+                            sumWin += res
+                        else
+                            sumLoss += res
+                        done := (pos == 1 ? "SELL\n" : "CLOSE\n") + f_num(p) + "\n(" + f_sgn(100 * res) + "%)"
+                    star := want == 1 and nBar > 1080 and math.log(f_sd(180) / f_sd(1080)) < -0.15
+                    if showSig
+                        string tipS = str.format_time(time + (q + 1) * 14400000, "dd.MM.yyyy HH:mm", "UTC") + " UTC: " + str.tostring(p, "#,##0") + (pos != 0 ? ", entry " + str.tostring(entry, "#,##0") : "")
+                        if want == 1 or pos == -1
+                            label.new(time, low, (pos == -1 ? done + (want == 1 ? "\n" : "") : "") + (want == 1 ? (star ? "BUY ★\n" : "BUY\n") + f_num(p) : ""), xloc = xloc.bar_time, yloc = yloc.belowbar, style = label.style_label_up, color = want == 1 ? (star ? #00897b : #4f9a94) : #78909c, textcolor = color.white, size = LZ, tooltip = tipS)
+                        else
+                            label.new(time, high, done + (want == -1 ? (pos == 1 ? "\n" : "") + "SHORT\n" + f_num(p) : ""), xloc = xloc.bar_time, yloc = yloc.abovebar, style = label.style_label_down, color = want == -1 ? #ab47bc : #ef5350, textcolor = color.white, size = LZ, tooltip = tipS)
+                    eq *= 1 - 0.001 * math.abs(want - pos)
+                    if want == 0
+                        sold := p
+                    else
+                        entry := p
+                    pos := want
+                eqMax := math.max(eqMax, eq)
+                holdMax := math.max(holdMax, hold)
+                ddR := math.min(ddR, eq / eqMax - 1)
+                ddH := math.min(ddH, hold / holdMax - 1)
     if barstate.isconfirmed
-        mark := close
-        wAvg := math.log10((array.get(aC, nC - 1) - array.get(aC, math.max(0, nC - maLen))) / (maLen - 1))
+        wTr := trend
+        wSg := sigma
         wVol := vNow
-        wTop := trend + sigma
         wFwd := ahead
+        if array.size(hc) > 3000                     // only the last 180 days are needed
+            int z0 = array.size(hc)
+            hc := array.copy(array.slice(hc, z0 - 1200, z0))
+            h1 := array.copy(array.slice(h1, z0 - 1200, z0))
+            h2 := array.copy(array.slice(h2, z0 - 1200, z0))
+// the price that changes the signal: the stop that leaves fewer than three channels open, or the high that opens the third;
+// `skip` 4-hour bars ahead, as old highs leave the channels, if the price makes no new high
+f_flip(int skip) =>
+    int n3 = 0
+    float r = na
+    if nBar > 360
+        array<float> lv = array.new<float>()
+        for k = 0 to 5
+            n3 += array.get(cOn, k)
+            if pos == 1 and array.get(cOn, k) == 1
+                array.push(lv, array.get(cSt, k))
+            if pos != 1 and array.get(cOn, k) == 0
+                int sz = array.size(hc)
+                array.push(lv, array.max(array.slice(hc, sz - math.max(1, array.get(CH, k) - skip), sz)))
+        array.sort(lv, pos == 1 ? order.descending : order.ascending)
+        int at = pos == 1 ? n3 - 3 : 2 - n3
+        if at >= 0 and at < array.size(lv)
+            r := array.get(lv, at)
+    r
+float flip = f_flip(0)
+int nOpen = 0
+for k = 0 to 5
+    nOpen += array.get(cOn, k)
 
 // ---------- Plots ----------
 dsp = display.pane + display.data_window            // no price labels on the scale
@@ -533,9 +605,10 @@ plBtL = plot(showBtB ? btLo : na, "Past forecast: 80% band, low", color.new(colB
 plBtH = plot(showBtB ? btHi : na, "Past forecast: 80% band, high", color.new(colB, 75), 1, display = dsp)
 fill(plBtL, plBtH, color.new(colB, 90), "Past forecast: 80% band")
 plot(btF, "Past forecast", color.new(colB, 25), 1, display = dsp)
-plot(showMa and used ? ma : na, "Average behind the signal", pos == 1 ? #26a69a : pos == -1 ? #ab47bc : color.new(#b0bec5, 30), 2, display = dsp)
+plot(showMa and used ? flip : na, "Level that changes the signal", pos == 1 ? #26a69a : ahead > 0 ? color.new(#b0bec5, 30) : color.new(#b0bec5, 75), 2, plot.style_stepline, display = dsp)
+bgcolor(showTr and used and zNow < -1 ? color.new(#26a69a, 90) : na, title = "Very cheap: below -1 sigma")
 plot(zNow, "Deviation from trend, sigma", display = display.data_window)
-plot(maLen, "Length of the average, weeks", display = display.data_window)
+plot(nOpen, "Open channels of 6", display = display.data_window)
 
 // ---------- Reading the forecast made at record R ----------
 int R = array.size(recs) - 1
@@ -705,6 +778,9 @@ if barstate.isfirst
 f_cell(int c, int r, string txt, color col, string tip = "") =>
     table.cell(tb, c, r + 3, txt, text_color = col, text_size = tz, text_halign = c == 0 ? text.align_left : text.align_right, tooltip = tip)
 // rows 0 to 2, above the forecast: the trade signal and its record
+f_later(float now) =>
+    float w1 = f_flip(42)
+    na(w1) or w1 > now * 0.99 ? " or above" : " or above (in a week " + f_num(w1) + ")"
 f_signal(int r, string txt, color col, string tip) =>
     table.cell(tb, 0, r, txt, text_color = col, text_size = r == 0 and tblSize != "Tiny" ? size.normal : tz, text_halign = text.align_left, bgcolor = r == 0 ? color.new(col, 80) : #131722, tooltip = tip)
 f_score(int c, int r, string txt, color col, string tip = "") =>
@@ -825,18 +901,15 @@ if barstate.islast and showTbl
         // trade signal
         if not rewind
             float top = f_price(trend + sigma)
-            float upD = math.pow(10, wAvg + BAND * wVol)
-            float dnD = math.pow(10, wAvg - BAND * wVol)
-            float avW = math.pow(10, wAvg)
             float from = pos == 0 ? sold : entry
             string past = na(from) ? "" : "since " + f_num(from) + " (" + f_sgn(100 * (close / from - 1)) + "%)"
-            string next = pos == 1 ? "SELL: daily close below " + f_num(dnD) : wFwd <= 0 ? "No BUY while the 6-month forecast points down" : zNow >= 1 ? "Very expensive, no BUY above " + f_num(top) : "BUY: daily close above " + f_num(upD)
-            f_signal(0, (pos == 1 ? "SIGNAL: BUY " : pos == -1 ? "SIGNAL: SHORT " : "SIGNAL: SELL ") + past + ". " + next, pos == 1 ? cGood : pos == -1 ? #ce93d8 : cBad,
-                 "BUY needs three things: the price above its " + str.tostring(maLen) + "-week average, a 6-month forecast above the price, and a price below +1 sigma of the trend. SELL means cash. At the weekly close the average itself decides: " + f_num(avW) + ". The levels are for this week and move every week.")
+            string next = pos == 1 ? "SELL: 4-hour close below " + f_num(flip) : ahead <= 0 ? "No BUY while the 6-month forecast points down" : zNow >= 1 ? "Very expensive, no BUY above " + f_num(top) : "BUY: 4-hour close at " + f_num(flip) + f_later(flip)
+            f_signal(0, (pos == 1 ? (star ? "SIGNAL: BUY ★ " : "SIGNAL: BUY ") : pos == -1 ? "SIGNAL: SHORT " : "SIGNAL: SELL ") + past + ". " + next, pos == 1 ? cGood : pos == -1 ? #ce93d8 : cBad,
+                 "Open channels: " + str.tostring(nOpen) + " of 6, BUY needs 3. Channels of 10 to 60 days open at their highest close, only while the 6-month forecast is above the price and the price is below +1 sigma of the trend. SELL means cash. The level moves as old highs leave the channels. ★: the market was calm before the breakout, such signals won more often.")
             float yrs = (time - sigT0) / (365.25 * DAY)
             bool rec = nTr > 0 and yrs > 0
-            f_signal(1, rec ? "Since 2014: " + str.tostring(nTr) + " trades, " + str.tostring(100.0 * nWin / nTr, "0") + "% won, average win +" + str.tostring(100 * sumWin / math.max(1, nWin), "0") + "%, loss " + str.tostring(100 * sumLoss / math.max(1, nTr - nWin), "0") + "%" : "", cDim, "0.1% cost per trade, all trades at daily closes")
-            f_signal(2, rec ? "Per year " + f_sgn(100 * (math.pow(eq, 1 / yrs) - 1)) + "% (holding " + f_sgn(100 * (math.pow(hold, 1 / yrs) - 1)) + "%), worst fall " + str.tostring(100 * ddR, "0") + "% (holding " + str.tostring(100 * ddH, "0") + "%)" : "", cDim, "0.1% cost per trade, all trades at daily closes")
+            f_signal(1, rec ? "Since 2014: " + str.tostring(nTr) + " trades, " + str.tostring(100.0 * nWin / nTr, "0") + "% won" + (nSt > 0 ? " (★ " + str.tostring(nSt) + ": " + str.tostring(100.0 * nStW / nSt, "0") + "%)" : "") + ", average win +" + str.tostring(100 * sumWin / math.max(1, nWin), "0") + "%, loss " + str.tostring(100 * sumLoss / math.max(1, nTr - nWin), "0") + "%" : "", cDim, "0.1% cost per trade, all trades at 4-hour closes")
+            f_signal(2, rec ? "Per year " + f_sgn(100 * (math.pow(eq, 1 / yrs) - 1)) + "% (holding " + f_sgn(100 * (math.pow(hold, 1 / yrs) - 1)) + "%), worst fall " + str.tostring(100 * ddR, "0") + "% (holding " + str.tostring(100 * ddH, "0") + "%)" : "", cDim, "0.1% cost per trade, all trades at 4-hour closes")
         else
             f_signal(0, "Rewind: forecast made only with data up to the chosen date", colF, "")
             f_signal(1, "", cDim, "")
@@ -860,9 +933,9 @@ if barstate.islast and showScore and tfOk and R >= 0
 bool crossLvl = ta.cross(close, userLvl)
 // the two band alerts use the past forecast chosen in the settings; they stay silent when it is Off
 int posWas = pos[1]
-alertcondition(pos == 1 and posWas != 1, "BUY signal", "BTC: BUY signal on the daily close")
-alertcondition(posWas == 1 and pos != 1, "SELL signal", "BTC: SELL signal on the daily close")
-alertcondition(pos == -1 and posWas != -1, "SHORT signal", "BTC: SHORT signal on the daily close")
+alertcondition(pos == 1 and posWas != 1, "BUY signal", "BTC: BUY signal on the 4-hour close")
+alertcondition(posWas == 1 and pos != 1, "SELL signal", "BTC: SELL signal on the 4-hour close")
+alertcondition(pos == -1 and posWas != -1, "SHORT signal", "BTC: SHORT signal on the 4-hour close")
 alertcondition(barstate.isconfirmed and close < btLo, "Close below the past 80% band", "BTC weekly close is below the 80% band forecast earlier")
 alertcondition(barstate.isconfirmed and close > btHi, "Close above the past 80% band", "BTC weekly close is above the 80% band forecast earlier")
 alertcondition(barstate.isconfirmed and crossLvl, "Weekly close crosses your level", "BTC weekly close crossed your level")
