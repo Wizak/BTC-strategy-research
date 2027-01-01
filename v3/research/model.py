@@ -214,3 +214,67 @@ class Model:
 
 def rmse(e):
     return float(np.sqrt(np.mean(np.square(e))))
+
+
+LENGTHS = (4, 7, 10, 15, 20, 30, 50)
+
+
+def averages(y):
+    """Price above each average, the average of the length with the best Sharpe ratio so far, and that length, at every week."""
+    P, n = 10 ** np.asarray(y), len(y)
+    c = np.r_[0, np.cumsum(P)]
+    M = np.array([np.r_[np.full(k - 1, np.inf), (c[k:] - c[:-k]) / k] for k in LENGTHS])
+    up = (P > M).astype(float)
+    g = up[:, :-1] * (P[1:] / P[:-1] - 1) - .001 * np.abs(np.diff(np.c_[np.zeros(len(LENGTHS)), up[:, :-1]], axis=1))
+    a, b, pick = np.cumsum(g, 1), np.cumsum(g * g, 1), np.full(n, 2)
+    for i in range(60, n):                                   # g[:, i - 1] is the result of week i, known at its close
+        u = a[:, i - 1] / i
+        pick[i] = np.argmax(u / np.sqrt(np.maximum(b[:, i - 1] / i - u * u, 1e-12)))
+    j = np.arange(n)
+    return up.astype(bool), M[pick, j], np.array(LENGTHS)[pick]
+
+
+def signal(m, h=26, limit=1.0):
+    """BUY: price above its own best average, the h-week forecast points up, price below +1 sigma of the trend.
+    SHORT (optional in the indicator): below that average and the forecast points down."""
+    P, (_, ma, _) = 10 ** m.y, averages(m.y)
+    f = np.nan_to_num(m.F[list(KNOTS).index(h)] - m.y)
+    return (P > ma) & (f > 0) & (m.cheapness() < limit), (P <= ma) & (f < 0)
+
+
+BAND = 0.5                                                   # of the weekly volatility: how far a daily close must pass the average
+
+
+def daily_signal(m, dates, close, h=26, band_in=BAND, band_out=BAND, short=False):
+    """The signal checked at every daily close: 1 BUY, 0 cash, -1 SHORT (only if asked for).
+
+    Inside a week everything except the price is known from the last weekly close: the average, the forecast, the trend, the volatility.
+    The weekly close itself is judged by `signal`, without the band; an open position is not closed because the forecast
+    moved by less than the band.
+    """
+    P, (_, average, L) = 10 ** m.y, averages(m.y)
+    c = np.r_[0, np.cumsum(P)]
+    i = np.arange(m.n)
+    level = np.log10((c[i + 1] - c[np.maximum(0, i + 2 - L)]) / (L - 1))   # the close that equals next week's average
+    f = np.nan_to_num(m.F[list(KNOTS).index(h)] - m.y)
+    dev, top = m.y - m.trend, np.full(m.n, np.nan)
+    for k in i[m.start + 52:]:
+        top[k] = m.trend[k] + np.nanstd(dev[:k + 1])
+    buy, sell = signal(m, h)
+    week = np.searchsorted([x.toordinal() for x in m.dates], [x.toordinal() for x in dates], side='right') - 1
+    x, out, p = np.log10(close), np.zeros(len(close)), 0
+    for t, k in enumerate(week):
+        if k < m.first:
+            continue
+        if m.dates[k] == dates[t]:
+            up, slack = P[k] > average[k], band_out * m.vol[k]
+            p = 1 if buy[k] or (p == 1 and up and f[k] > -slack and x[t] < top[k]) else \
+                -1 if short and (sell[k] or (p == -1 and not up and f[k] < slack)) else 0
+        else:
+            hi, lo = level[k] + band_in * m.vol[k], level[k] - band_out * m.vol[k]
+            if x[t] < top[k] and (x[t] >= lo if p == 1 else x[t] > hi and f[k] > 0):
+                p = 1
+            else:
+                p = -1 if short and (x[t] <= hi if p == -1 else x[t] < lo and f[k] < 0) else 0
+        out[t] = p
+    return out

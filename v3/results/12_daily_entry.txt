@@ -1,0 +1,50 @@
+1. Per year, worst fall, Sharpe        2014-2019           2020-2026           2014-2026           trades  won   bear markets 2014 / 2018 / 2022 / 2025-26
+   hold                                 +46%  -84%  0.88    +32%  -77%  0.77    +38%  -84%  0.82                 -78% / -83% / -74% / -60%
+   weekly close only (11_signal)        +71%  -41%  1.44    +44%  -36%  1.32    +56%  -41%  1.36     41    51%   -6% / +0% / -21% / +5%
+   SIGNAL: daily closes                 +58%  -41%  1.24    +58%  -30%  1.62    +58%  -41%  1.39     45    53%   -6% / +0% / -11% / +18%
+   weekly close only, with SHORT        +61%  -57%  1.20    +64%  -36%  1.44    +63%  -57%  1.31     56    55%   -6% / -28% / +47% / +46%
+   SIGNAL with SHORT                    +55%  -56%  1.09    +66%  -48%  1.45    +61%  -56%  1.25     64    52%   -6% / +5% / +12% / +58%
+   SIGNAL: average win +43%, average loss -7%. Trades since 2025:
+      BUY 2025-01-05 at  98415   SELL 2025-01-09 at  92346   -6%
+      BUY 2025-01-17 at 104297   SELL 2025-02-02 at  97425   -7%
+      BUY 2025-02-03 at 101582   SELL 2025-02-09 at  96310   -5%
+      BUY 2025-04-17 at  84941   SELL 2025-06-21 at 101548   +20%
+      BUY 2025-06-29 at 108361   SELL 2025-08-10 at 119189   +10%
+      BUY 2026-08-19 at  69283   SELL 2026-10-18 at  82013   +18%
+
+2. Band, in weekly volatility: per year, worst fall, Sharpe 2014-2026 | 2020-2026
+   in 0.00  out 0.00    +59%  -40%  1.42  |  +52%  -25%  1.48
+   in 0.00  out 0.50    +59%  -35%  1.38  |  +55%  -31%  1.52
+   in 0.00  out 1.00    +55%  -38%  1.31  |  +49%  -38%  1.35
+   in 0.25  out 0.00    +56%  -45%  1.37  |  +50%  -25%  1.45
+   in 0.25  out 0.50    +57%  -41%  1.36  |  +55%  -29%  1.54
+   in 0.25  out 1.00    +52%  -40%  1.27  |  +47%  -40%  1.34
+   in 0.50  out 0.00    +56%  -47%  1.39  |  +50%  -29%  1.49
+   in 0.50  out 0.50    +58%  -41%  1.39  |  +58%  -30%  1.62
+   in 0.50  out 1.00    +54%  -40%  1.31  |  +52%  -35%  1.45
+   in 0.75  out 0.00    +57%  -46%  1.41  |  +49%  -30%  1.47
+   in 0.75  out 0.50    +59%  -36%  1.42  |  +58%  -30%  1.62
+   in 0.75  out 1.00    +56%  -36%  1.35  |  +51%  -35%  1.44
+   in 1.00  out 0.00    +57%  -46%  1.42  |  +49%  -32%  1.48
+   in 1.00  out 0.50    +59%  -36%  1.42  |  +58%  -31%  1.62
+   in 1.00  out 1.00    +56%  -36%  1.36  |  +51%  -36%  1.45
+   in 1.50  out 0.00    +55%  -46%  1.38  |  +46%  -32%  1.41
+   in 1.50  out 0.50    +57%  -36%  1.39  |  +54%  -31%  1.56
+   in 1.50  out 1.00    +54%  -36%  1.33  |  +48%  -36%  1.39
+
+3. Other price feeds (100, daily closes 1 % apart): median per year and 10 - 90 % range, median Sharpe
+   weekly close only 2020-2026: +44% (+39 to +50), 1.31   2014-2026: +50% (+46 to +54), 1.26
+   SIGNAL            2020-2026: +61% (+56 to +68), 1.66   2014-2026: +57% (+50 to +61), 1.38
+
+4. Shuffled histories (300): Sharpe of the signal minus
+   holding            real +0.57   shuffled median -0.24, 95th percentile +0.04, p = 0.003
+   weekly close only  real +0.03   shuffled median -0.01, 95th percentile +0.16, p = 0.379
+
+5. Before the move: average change, share of rises and average size of the move over the next 28 days, 2014-2026
+   any day                                              4720 days   +4.5%   55%  15.6%
+   quiet: 28-day range in its lowest 15 % of two years  1003 days   +3.9%   54%  15.8%
+   quiet and forecast up                                 821 days   +5.5%   59%  16.8%
+   cheap: below -1 sigma                                 519 days   +6.9%   68%  13.9%
+   forecast up, signal still SELL                       1666 days   +2.8%   57%  14.6%
+   signal BUY                                           1938 days   +9.2%   60%  16.6%
+   forecast down                                        1162 days   -0.7%   42%  15.3%
