@@ -1,0 +1,196 @@
+"""Reference implementation of the v3 forecast (the same maths as the Pine indicator).
+
+Weekly closes, log10 prices. Every number produced at week i uses weeks <= i only.
+
+Five forecasters
+    RW   no change
+    S0   trend on smoothed supply, today's deviation fades with a one-year half-life
+    Sc   S0 plus the average price path of completed halving cycles
+    P0   trend on log10(days since genesis), same fade            (power law)
+    Pc   P0 plus the average cycle path
+Combination
+    weights   inverse mean squared error of each forecaster's own past forecasts, per horizon
+    shrinkage slope of realised on predicted change so far, clipped to 0..1, per horizon
+Uncertainty
+    past forecast errors divided by the volatility of their time, rescaled by today's volatility
+"""
+import csv
+import datetime as dt
+import os
+
+import numpy as np
+
+GENESIS = dt.date(2009, 1, 3)
+HALVINGS = [GENESIS, dt.date(2012, 11, 28), dt.date(2016, 7, 9), dt.date(2020, 5, 11), dt.date(2024, 4, 20),
+            dt.date(2028, 4, 12), dt.date(2032, 4, 9), dt.date(2036, 4, 7), dt.date(2040, 4, 5)]   # 2028+ estimated
+SUPPLY = {GENESIS: 0.0, dt.date(2010, 7, 18): 3.4478, HALVINGS[1]: 10.5, HALVINGS[2]: 15.75, HALVINGS[3]: 18.375,
+          HALVINGS[4]: 19.6875, HALVINGS[5]: 20.34375, HALVINGS[6]: 20.671875, HALVINGS[7]: 20.8359375,
+          HALVINGS[8]: 20.91796875}
+KNOTS = np.array([1, 2, 4, 6, 8, 10, 13, 16, 20, 26, 32, 39, 46, 52, 60, 69, 78, 91, 104])   # weeks ahead
+SHOWN = [4, 13, 26, 52, 104]
+NAMES = ['RW', 'S0', 'Sc', 'P0', 'Pc']
+HMAX, BINS = 104, 104
+HALF_LIFE = 52        # weeks
+MIN_WEIGHT = 26       # scored forecasts needed before weights are learned
+MIN_SHRINK = 52       # ... before shrinkage is learned
+MIN_BAND = 40         # ... before a band is shown
+VOL_WIN = 104
+FIRST_ORIGIN = dt.date(2012, 1, 1)
+FIRST_SCORED = dt.date(2014, 1, 1)
+K = len(KNOTS)
+GRID = (np.arange(BINS) + 0.5) / BINS
+
+
+def days(d):
+    return (d - GENESIS).days
+
+
+_hd = np.array([days(d) for d in HALVINGS], float)
+_sd = np.array([days(d) for d in SUPPLY], float)
+_sv = np.array(list(SUPPLY.values()))
+
+
+def phase(x):
+    """Halvings passed plus the elapsed share of the current halving cycle."""
+    return np.interp(x, _hd, np.arange(len(_hd)))
+
+
+def supply(x):
+    """Circulating supply, M BTC, smoothed with a centred triangular kernel of +-730 days."""
+    u = np.linspace(-1, 1, 17)
+    w = 1 - np.abs(u) + 1e-4
+    return sum(w[k] * np.interp(x + 730 * u[k], _sd, _sv) for k in range(17)) / w.sum()
+
+
+def default_csv():
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'btc.csv')
+
+
+def load_weekly(path=None, end=None):
+    """Sunday closes (UTC) from a daily CSV with columns time, PriceUSD. Incomplete last week is dropped."""
+    rows = [(dt.date.fromisoformat(r['time'][:10]), float(r['PriceUSD'])) for r in csv.DictReader(open(path or default_csv()))]
+    rows = [r for r in rows if r[0].weekday() == 6 and (end is None or r[0] <= end)]
+    d = [r[0] for r in rows]
+    assert all((b - a).days == 7 for a, b in zip(d, d[1:])), 'weekly series has gaps'
+    return d, np.log10([r[1] for r in rows])
+
+
+class Model:
+    def __init__(self, dates, y, half_life=HALF_LIFE, use=range(5), phase_fn=phase):
+        self.dates, self.y, self.n = dates, np.asarray(y, float), len(y)
+        self.hl, self.use = half_life, list(use)
+        x = days(dates[0]) + 7.0 * np.arange(self.n + HMAX)
+        self.S, self.L, self.PH = supply(x), np.log10(x), phase_fn(x)
+        self.start = next(i for i, d in enumerate(dates) if d >= FIRST_ORIGIN)
+        self.first = next(i for i, d in enumerate(dates) if d >= FIRST_SCORED)
+        self._cycles()
+        self._run()
+
+    def _cycles(self):
+        self.cyc = []
+        ph = self.PH[:self.n]
+        for k in range(int(np.ceil(ph[0])), int(ph[-1])):
+            ix = np.where((ph >= k) & (ph < k + 1))[0]
+            f = ph[ix] - k
+            self.cyc.append((ix[-1] + 1, {'y': np.interp(GRID, f, self.y[ix]), 'S': np.interp(GRID, f, self.S[ix]),
+                                          'L': np.interp(GRID, f, self.L[ix])}))
+
+    @staticmethod
+    def _at(p, ph):
+        f = ph - np.floor(ph)
+        return np.interp(f, np.r_[GRID[-1] - 1, GRID, 1 + GRID[0]], np.r_[p[-1], p, p[0]])
+
+    def experts(self, i, h):
+        """Forecasts of the five forecasters made at week i for horizons h (weeks)."""
+        y, out = self.y, [np.full(len(h), self.y[i])]
+        dec = 0.5 ** (h / self.hl)
+        done = [c for c in self.cyc if c[0] <= i]
+        fits = []
+        for n, X in (('S', self.S), ('L', self.L)):
+            x = X[:i + 1]
+            b = ((x - x.mean()) * (y[:i + 1] - y[:i + 1].mean())).sum() / ((x - x.mean()) ** 2).sum()
+            a = y[:i + 1].mean() - b * x.mean()
+            dev, tr = y[i] - a - b * X[i], a + b * X[i + h]
+            out.append(tr + dev * dec)
+            if done:
+                p = np.mean([c[1]['y'] - a - b * c[1][n] for c in done], axis=0)
+                out.append(tr + (dev - self._at(p, self.PH[i])) * dec + self._at(p, self.PH[i + h]))
+            else:
+                out.append(out[-1])
+            fits.append((a, b))
+        return np.array(out), fits
+
+    def _run(self):
+        n, y, st = self.n, self.y, self.start
+        self.E = np.full((5, K, n), np.nan)
+        self.trend = np.full(n, np.nan)
+        for i in range(st, n):
+            self.E[:, :, i], f = self.experts(i, KNOTS)
+            self.trend[i] = 0.5 * (f[0][0] + f[0][1] * self.S[i] + f[1][0] + f[1][1] * self.L[i])
+        r = np.diff(y)
+        self.vol = np.array([r[max(0, i - VOL_WIN):i].std() if i >= 52 else np.nan for i in range(n)])
+        self.W = np.full((len(self.use), K, n), np.nan)
+        self.lam = np.ones((K, n))
+        self.F = np.full((K, n), np.nan)
+        E = self.E[self.use]
+        for k, h in enumerate(KNOTS):
+            m = n - h - st                                       # forecasts already scored at the last week
+            act = y[st + h:]
+            sse = np.cumsum((E[:, k, st:n - h] - act) ** 2, axis=1)
+            raw = np.full(n, np.nan)
+            for i in range(st, n):
+                c = i - h - st + 1
+                w = np.ones(len(self.use)) if c < MIN_WEIGHT else c / sse[:, c - 1]
+                self.W[:, k, i] = w / w.sum()
+                raw[i] = self.W[:, k, i] @ E[:, k, i]
+            p = raw[st:n - h] - y[st:n - h]
+            xy, xx = np.cumsum(p * (act - y[st:n - h])), np.cumsum(p * p)
+            for i in range(st, n):
+                c = i - h - st + 1
+                if c >= MIN_SHRINK:
+                    self.lam[k, i] = min(1.0, max(0.0, xy[c - 1] / xx[c - 1]))
+                self.F[k, i] = y[i] + self.lam[k, i] * (raw[i] - y[i])
+
+    # ---- distribution -------------------------------------------------------------------------
+    def path(self, i):
+        """Forecast for weeks 1..104 after week i (linear between knots)."""
+        return np.interp(np.arange(1, HMAX + 1), np.r_[0, KNOTS], np.r_[self.y[i], self.F[:, i]])
+
+    def errors(self, h, upto=None):
+        """Errors of horizon h known at week `upto`, in units of weekly volatility at the origin."""
+        k = list(KNOTS).index(h)
+        last = (self.n - 1 if upto is None else upto) - h
+        j = np.arange(self.start, last + 1)
+        return (self.y[j + h] - self.F[k, j]) / self.vol[j]
+
+    def quantiles(self, i, h, q):
+        """Price quantiles (log10) for h weeks after week i, from errors known at week i."""
+        e = self.errors(h, i)
+        return self.F[list(KNOTS).index(h), i] + np.quantile(e, q) * self.vol[i] if len(e) >= MIN_BAND else np.full(len(q), np.nan)
+
+    def extremes(self):
+        """Lowest / highest scaled error inside every knot interval, for every origin."""
+        if not hasattr(self, '_ext'):
+            lo, hi = np.full((self.n, K), np.nan), np.full((self.n, K), np.nan)
+            edge = np.r_[0, KNOTS]
+            for j in range(self.start, self.n - 1):
+                m = min(HMAX, self.n - 1 - j)
+                e = (self.y[j + 1:j + 1 + m] - self.path(j)[:m]) / self.vol[j]
+                for k in range(K):
+                    if edge[k + 1] <= m:
+                        s = e[edge[k]:edge[k + 1]]
+                        lo[j, k], hi[j, k] = s.min(), s.max()
+            self._ext = lo, hi
+        return self._ext
+
+    def chance(self, i, h, level, below=True):
+        """Chance that some weekly close within h weeks of week i is below (above) `level` (log10)."""
+        k = list(KNOTS).index(h) + 1
+        ext = self.extremes()[0 if below else 1][self.start:i - h + 1, :k]
+        f = np.r_[self.y[i], self.F[:k, i]]
+        sim = 0.5 * (f[1:] + f[:-1]) + ext * self.vol[i]
+        return float(np.mean((sim <= level).any(1) if below else (sim >= level).any(1)))
+
+
+def rmse(e):
+    return float(np.sqrt(np.mean(np.square(e))))
