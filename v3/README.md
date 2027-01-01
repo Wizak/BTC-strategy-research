@@ -216,7 +216,8 @@ Also fixed in v3:
 2. Pine Editor: paste the script, *Add to chart*.
 3. The first setting shows the full table, only its signal line, or hides it. First line of the table: the signal, the 4-hour close that changes it, and where that level will be in a week if the price makes no new
    high. Labels: past *BUY*, *SELL*, *SHORT* and *CLOSE* (on 1D the close of a short has no word, only price and result) with the price and the result; a star marks a BUY from a calm market. The stepped line is the level
-   itself: the stop after BUY (green) or SHORT (purple), the breakout level while out (grey, faint while the forecast points down). Green background: below
+   itself: the stop after BUY (green) or SHORT (purple), the breakout level while out (grey, faint while the forecast points down); on 1D it is drawn
+   once a week for days older than about a year. Green background: below
    -1 sigma, very cheap; red: above +1 sigma, very expensive. Fibonacci multiples (0.618, 1.272, 1.618 sigma) as the limit gave no better signal.
 4. Blue: the forecast; the outlined cloud is the 80 % range. Dashed lines: levels with a 50, 25 and 10 % chance within 12 months.
    Orange: what was forecast for that week 12 months earlier. Grey, red, green: trend, +1 and -1 sigma as known at each bar.
@@ -236,6 +237,10 @@ Past drawings do not repaint. The last, unfinished bar moves with the price.
   before it was chosen.
 - The model sees price, time and supply. It does not see rates, flows, regulation or breaks in cryptography.
 - Checked on 1 January 2027: compiles and runs on TradingView (`CRYPTO:BTCUSD`, free plan, 1D, 1W and 1M).
+- TradingView stops a script of the free plan after 0.5 seconds of calculation (error RE10110, "takes too long to calculate"). On that day
+  the script needed 0.30 s on 1D at the first start and 0.22 s after it, 0.23 s on 1W and 0.27 s on 1M with the table in *Signal only*
+  mode, without labels and SHORT; 0.42 s on 1D with everything switched on. At a busy hour 1D may still fail: reload the page, or
+  switch the table to *Signal only* and SHORT off.
   Its numbers there differ from the Python reference by up to about 1 % because the price feeds differ.
 
 ## 7. Reproducing
