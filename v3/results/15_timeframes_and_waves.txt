@@ -1,0 +1,76 @@
+Per year, worst fall, Sharpe                 2014-2019           2020-2026           2014-2026         trades won  profit factor
+hold                                      +46%  -84%  0.88    +32%  -77%  0.76    +38%  -84%  0.82
+1D chart: channels of 5-20 days           +83%  -33%  1.79    +42%  -29%  1.45    +60%  -34%  1.61   125   43%   4.2
+     with SHORT                           +96%  -45%  1.53    +42%  -50%  1.09    +65%  -50%  1.31   125   43%   4.2
+1W chart: channels of 10-60 days          +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
+     with SHORT                           +72%  -41%  1.31    +71%  -41%  1.50    +71%  -41%  1.39    46   65%  12.9
+1M chart: channels of 180-540 days        +45%  -39%  1.17    +34%  -33%  1.18    +39%  -44%  1.16     8   75%  126.9
+     with SHORT                           +39%  -46%  0.98    +51%  -33%  1.30    +45%  -46%  1.14     8   75%  126.9
+
+Bear markets, top to bottom (2014, 2018, 2022, 2025-26)
+   hold                      -82%    -83%    -73%    -59%
+   1D BUY and SELL           +42%     -2%    -10%    +20%
+   1D with SHORT             +66%   +100%    +16%    +73%
+   1W BUY and SELL            -6%     +0%     -4%    +18%
+   1W with SHORT              -3%    +48%    +78%   +122%
+   1M BUY and SELL            +0%     +0%     +0%     +0%
+   1M with SHORT             -21%    +60%    +70%    +13%
+
+SHORT alone: trades, won, average
+   1D  136   40%  +0.9%   average win +9%, loss -4%
+   1W   61   43%  +2.5%   average win +15%, loss -6%
+   1M    6   83%  +15.7%   average win +22%, loss -17%
+
+Neighbours
+   channels of 3-15 days                  +91%  -31%  1.92    +35%  -24%  1.24    +59%  -31%  1.59   209   35%   3.2
+   channels of 5-30 days                  +74%  -36%  1.65    +40%  -24%  1.39    +55%  -36%  1.51   103   41%   4.4
+   channels of 20-120 days                +46%  -36%  1.24    +40%  -32%  1.31    +43%  -44%  1.26    28   68%  10.6
+   channels of 60-240 days                +27%  -42%  0.83    +23%  -33%  0.88    +25%  -49%  0.84    18   67%   7.4
+   channels of 120-360 days               +30%  -45%  0.89    +25%  -34%  0.95    +28%  -45%  0.90    14   79%  11.9
+   channels of 150-450 days               +52%  -39%  1.25    +33%  -35%  1.15    +42%  -44%  1.19     9   89%  341.9
+   channels of 240-720 days               +43%  -39%  1.18    +36%  -31%  1.28    +39%  -40%  1.21     6   83%  79.1
+
+Elliott waves: share of five swings in a row that obey the rules, real and shuffled prices (blocks of one day)
+   1D, swings of 13%+: real  7.3%   shuffled  5.6% (5-95%: 3.8-7.4)
+   1W, swings of 28%+: real  4.7%   shuffled  6.1% (5-95%: 2.0-9.3)
+   1M, swings of 65%+: real  4.2%   shuffled  9.5% (5-95%: 3.6-18.2)
+
+Target reached before the count fails, against the chance of a random walk
+   1D  all 202: 54% against 54% (0.0 standard errors)   wave 3: 90, 50/43%   wave 4: 39, 62/72%   wave 5: 31, 58/63%   wave A: 22, 50/41%   wave B: 8, 50/73%   wave C: 12, 58/63%
+   1W  all  63: 57% against 52% (0.9 standard errors)   wave 3: 34, 59/45%   wave 4: 10, 70/76%   wave 5: 9, 44/51%   wave A: 5, 40/38%   wave B: 3, 67/77%   wave C: 2, 50/55%
+   1M  all  14: 71% against 53% (1.5 standard errors)   wave 3: 7, 57/44%   wave 4: 3, 67/55%   wave 5: 2, 100/76%   wave A: 1, 100/43%   wave B: 1, 100/68%
+
+Waves inside the signal
+1D signal                                 +83%  -33%  1.79    +42%  -29%  1.45    +60%  -34%  1.61   125   43%   4.2
+   swings of  8%+: no BUY after five up   +83%  -33%  1.79    +44%  -27%  1.50    +61%  -34%  1.63   122   44%   4.3
+   swings of  8%+: BUY in wave 3, 5 only  +42%  -29%  1.47     -2%  -44% -0.05    +17%  -52%  0.84    41   41%   3.2
+   swings of  8%+: no BUY in 3, 5 down    +70%  -33%  1.65    +38%  -27%  1.36    +52%  -36%  1.50   114   42%   3.9
+   swings of 13%+: no BUY after five up   +76%  -29%  1.71    +43%  -27%  1.47    +57%  -29%  1.58   123   43%   4.1
+   swings of 13%+: BUY in wave 3, 5 only  +23%  -24%  1.04    +10%  -38%  0.63    +16%  -38%  0.84    43   42%   3.5
+   swings of 13%+: no BUY in 3, 5 down    +76%  -29%  1.73    +41%  -29%  1.44    +56%  -29%  1.58   108   43%   4.4
+   swings of 20%+: no BUY after five up   +83%  -33%  1.79    +41%  -29%  1.44    +59%  -34%  1.60   124   43%   4.1
+   swings of 20%+: BUY in wave 3, 5 only  +39%  -28%  1.44     +6%  -32%  0.50    +20%  -36%  1.02    47   38%   4.0
+   swings of 20%+: no BUY in 3, 5 down    +70%  -29%  1.73    +34%  -29%  1.30    +50%  -32%  1.51    96   41%   4.3
+   swings of 28%+: no BUY after five up   +83%  -33%  1.79    +41%  -29%  1.46    +59%  -34%  1.61   120   43%   4.4
+   swings of 28%+: BUY in wave 3, 5 only  +21%  -26%  1.17     +2%  -24%  0.32    +11%  -26%  0.81    25   32%   4.7
+   swings of 28%+: no BUY in 3, 5 down    +70%  -29%  1.77    +35%  -29%  1.32    +50%  -32%  1.55    97   40%   4.3
+1W signal                                 +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
+   swings of  8%+: no BUY after five up   +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
+   swings of  8%+: BUY in wave 3, 5 only  +47%  -28%  1.45    +38%  -15%  1.58    +42%  -28%  1.50    24   71%  21.0
+   swings of  8%+: no BUY in 3, 5 down    +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
+   swings of 13%+: no BUY after five up   +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
+   swings of 13%+: BUY in wave 3, 5 only  +21%  -28%  0.99    +38%  -18%  1.54    +30%  -28%  1.29    23   70%  17.0
+   swings of 13%+: no BUY in 3, 5 down    +73%  -33%  1.68    +53%  -27%  1.69    +62%  -33%  1.67    42   67%  13.8
+   swings of 20%+: no BUY after five up   +74%  -33%  1.68    +53%  -26%  1.68    +62%  -33%  1.66    45   67%  13.2
+   swings of 20%+: BUY in wave 3, 5 only  +41%  -27%  1.31     +8%  -20%  0.58    +22%  -30%  0.98    19   68%  11.7
+   swings of 20%+: no BUY in 3, 5 down    +60%  -33%  1.55    +45%  -27%  1.57    +52%  -33%  1.54    35   66%  13.2
+   swings of 28%+: no BUY after five up   +74%  -33%  1.68    +52%  -27%  1.65    +62%  -33%  1.65    46   65%  12.9
+   swings of 28%+: BUY in wave 3, 5 only  +17%  -25%  0.89     +4%  -20%  0.44    +10%  -25%  0.69     9   56%   9.2
+   swings of 28%+: no BUY in 3, 5 down    +67%  -33%  1.67    +45%  -27%  1.57    +55%  -33%  1.61    35   66%  13.7
+
+The 1W signal on other bars, average of several starting times: per year, worst fall, Sharpe, trades won
+    0.25 hours    +53%  -52%  1.42   62%
+    1.00 hours    +57%  -49%  1.52   63%
+    4.00 hours    +60%  -38%  1.61   62%
+    6.00 hours    +62%  -35%  1.64   61%
+   24.00 hours    +57%  -39%  1.47   56%

@@ -11,9 +11,8 @@ Long-term Bitcoin price models, a DCA strategy calculator and a TradingView indi
 ## What changed in v3
 
 - **Nothing typed in**: trends, cycle shape, weights, shrinkage and bands are re-estimated every week from earlier weeks.
-- **BUY and SELL signal** on 4-hour closes: breakouts of six channels, only while the 6-month forecast points up. 65 % of trades won, +62 % a
-  year against +38 % for holding, worst fall -33 % against -84 % (2014-2026).
-- **Tested and left out**: machine learning, RSI, divergences, Bollinger bands, Fibonacci levels, volume, shorts.
+- **BUY, SELL and SHORT signal** on 4-hour closes, with its own scale on 1D, 1W and 1M charts. On 1W: 65 % of BUY and 43 % of SHORT trades won, +71 % a year against +38 % for holding, worst fall -41 % against -84 % (2014-2026). Elliott waves are shown for information.
+- **Tested and left out**: machine learning, RSI, divergences, Bollinger bands, Fibonacci levels, volume, Elliott waves.
 - **The chart shows its own backtest**: past forecasts against the price, and a rewind to any date with the outcome.
 - **Accuracy**: a typical miss 25 % smaller than that of "no change" at one year and 46 % at two; no skill up to three months.
 - **v2 figures corrected**: its post-2020 errors were helped by tuning. See [`v3/README.md`](./v3/README.md), section 4.
